@@ -166,6 +166,7 @@ pub(super) fn push_heuristic_unresolved(
     reason: Option<String>,
 ) {
     analysis.relationships.push(ExtractedRelationship {
+        receiver_type: None,
         source_local_key: source_key.to_string(),
         target: EdgeTarget::Unresolved(target.to_string()),
         kind,

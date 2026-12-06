@@ -134,6 +134,7 @@ pub(super) fn collect(node: Node, parent: Option<&str>, scope: Option<&str>, ctx
             let class_key = qualified_name(relative_path, None, class_name);
             let method_key = qualified_name(relative_path, Some(class_name), &method_name);
             ctx.out_rels.push(ExtractedRelationship {
+                receiver_type: None,
                 source_local_key: class_key,
                 target: EdgeTarget::Local(method_key.clone()),
                 kind: RelationshipKind::Contains,
@@ -220,6 +221,7 @@ pub(super) fn collect(node: Node, parent: Option<&str>, scope: Option<&str>, ctx
         "call_expression" => {
             if let (Some(source_key), Some(target_name)) = (scope, callee_name(node, source)) {
                 ctx.pending.push(PendingRel {
+                    receiver_type: None,
                     source_key: source_key.to_string(),
                     kind: RelationshipKind::Calls,
                     target_name,
@@ -230,6 +232,7 @@ pub(super) fn collect(node: Node, parent: Option<&str>, scope: Option<&str>, ctx
         "new_expression" => {
             if let (Some(source_key), Some(target_name)) = (scope, constructor_name(node, source)) {
                 ctx.pending.push(PendingRel {
+                    receiver_type: None,
                     source_key: source_key.to_string(),
                     kind: RelationshipKind::Constructs,
                     target_name,
@@ -245,6 +248,7 @@ pub(super) fn collect(node: Node, parent: Option<&str>, scope: Option<&str>, ctx
         "type_annotation" => {
             if let Some(target_name) = referenced_type_name(node, source) {
                 ctx.pending.push(PendingRel {
+                    receiver_type: None,
                     source_key: reference_scope(parent, scope, relative_path),
                     kind: RelationshipKind::References,
                     target_name,
@@ -280,6 +284,7 @@ pub(super) fn collect_heritage(
         if let Some(value) = extends.child_by_field_name("value") {
             if let Ok(target_name) = value.utf8_text(source) {
                 pending.push(PendingRel {
+                    receiver_type: None,
                     source_key: class_key.clone(),
                     kind: RelationshipKind::Inherits,
                     target_name: target_name.to_string(),
@@ -294,6 +299,7 @@ pub(super) fn collect_heritage(
         for ty in implements.named_children(&mut cursor) {
             if let Some(target_name) = type_name(ty, source) {
                 pending.push(PendingRel {
+                    receiver_type: None,
                     source_key: class_key.clone(),
                     kind: RelationshipKind::Implements,
                     target_name,

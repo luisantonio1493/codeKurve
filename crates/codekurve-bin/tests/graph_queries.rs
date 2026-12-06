@@ -379,3 +379,46 @@ fn impact_skips_low_confidence_edges_by_default() {
         .stdout(predicate::str::contains("callAmbiguous").not());
     impact(&["--min-confidence", "low"]).stdout(predicate::str::contains("callAmbiguous"));
 }
+
+/// A call through a variable of known type binds to that type's method, not
+/// to every same-named method in the project.
+#[test]
+fn csharp_calls_resolve_through_the_receiver_type() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    std::fs::write(root.join("A.cs"), "class A { public void Run() {} }\n").unwrap();
+    std::fs::write(root.join("B.cs"), "class B { public void Run() {} }\n").unwrap();
+    std::fs::write(
+        root.join("C.cs"),
+        "class C {\n  B field;\n  void ViaField() { field.Run(); }\n  void ViaThis() { this.field.Run(); }\n  void ViaLocal() { A a = new A(); a.Run(); }\n  void ViaVar() { var a = new A(); a.Run(); }\n  void ViaParam(B b) { b.Run(); }\n}\n",
+    )
+    .unwrap();
+    ck().arg("init").arg(root).assert().success();
+    ck().arg("index").arg("--root").arg(root).assert().success();
+
+    let callers = |target: &str| {
+        let out = ck()
+            .arg("callers")
+            .arg("--symbol-name")
+            .arg(target)
+            .arg("--root")
+            .arg(root)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let a = callers("A.cs::A.Run");
+    assert!(a.contains("C.ViaLocal") && a.contains("C.ViaVar"), "{a}");
+    assert!(
+        !a.contains("C.ViaField") && !a.contains("C.ViaParam"),
+        "{a}"
+    );
+    assert!(!a.contains("low"), "{a}");
+    let b = callers("B.cs::B.Run");
+    assert!(
+        b.contains("C.ViaField") && b.contains("C.ViaThis") && b.contains("C.ViaParam"),
+        "{b}"
+    );
+    assert!(!b.contains("C.ViaLocal") && !b.contains("low"), "{b}");
+}

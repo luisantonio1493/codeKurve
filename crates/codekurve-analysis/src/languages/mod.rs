@@ -130,6 +130,8 @@ pub(crate) struct PendingRel {
     pub(crate) kind: RelationshipKind,
     pub(crate) target_name: String,
     pub(crate) span: SourceSpan,
+    /// See [`ExtractedRelationship::receiver_type`].
+    pub(crate) receiver_type: Option<String>,
 }
 
 #[cfg(test)]
@@ -173,8 +175,12 @@ pub(crate) fn resolve_pending(
                 kind_matches(analyzer, rel.kind, s.kind)
             })
             .collect();
+        let matches = narrow_to_receiver(matches, rel.receiver_type.as_deref(), |s| {
+            s.qualified_name.as_str()
+        });
         match matches.as_slice() {
             [] => out.push(ExtractedRelationship {
+                receiver_type: rel.receiver_type,
                 source_local_key: rel.source_key,
                 target: EdgeTarget::Unresolved(rel.target_name),
                 kind: rel.kind,
@@ -184,6 +190,7 @@ pub(crate) fn resolve_pending(
                 reason: Some(NO_SAME_FILE_MATCH_REASON.to_string()),
             }),
             [only] => out.push(ExtractedRelationship {
+                receiver_type: None,
                 source_local_key: rel.source_key,
                 target: EdgeTarget::Local(only.local_key.clone()),
                 kind: rel.kind,
@@ -195,6 +202,7 @@ pub(crate) fn resolve_pending(
             many => {
                 for candidate in many {
                     out.push(ExtractedRelationship {
+                        receiver_type: None,
                         source_local_key: rel.source_key.clone(),
                         target: EdgeTarget::Local(candidate.local_key.clone()),
                         kind: rel.kind,
@@ -209,6 +217,39 @@ pub(crate) fn resolve_pending(
     }
 }
 
+/// The candidates declared on `receiver_type`, when there are any; otherwise
+/// all of them. A known receiver type picks `B.Run` out of every `Run` in the
+/// project, and an unknown or unmatched one (an inherited method, a type
+/// outside the project) leaves the by-name candidates as they were.
+pub(crate) fn narrow_to_receiver<'a, T>(
+    candidates: Vec<&'a T>,
+    receiver_type: Option<&str>,
+    qualified_name: impl Fn(&T) -> &str,
+) -> Vec<&'a T> {
+    let Some(receiver) = receiver_type else {
+        return candidates;
+    };
+    let on_receiver: Vec<&'a T> = candidates
+        .iter()
+        .copied()
+        .filter(|c| declared_on(qualified_name(c), receiver))
+        .collect();
+    if on_receiver.is_empty() {
+        candidates
+    } else {
+        on_receiver
+    }
+}
+
+/// True when `qualified_name` (`path::Ns.Type.member`) is a member of a type
+/// named `type_name`.
+fn declared_on(qualified_name: &str, type_name: &str) -> bool {
+    let local = qualified_name.rsplit("::").next().unwrap_or(qualified_name);
+    let mut segments = local.rsplit('.');
+    segments.next();
+    segments.next() == Some(type_name)
+}
+
 /// Pushes an `Extracted`/`Unresolved` relationship. This is the shared shape
 /// for import and export edges whose target is not a same-file symbol: a
 /// module specifier, or an anonymous default export placeholder.
@@ -221,6 +262,7 @@ pub(crate) fn push_unresolved_edge(
     reason: Option<String>,
 ) {
     out.push(ExtractedRelationship {
+        receiver_type: None,
         source_local_key: source_key.to_string(),
         target: EdgeTarget::Unresolved(target_text.to_string()),
         kind,
@@ -363,6 +405,7 @@ mod tests {
 
     fn fixture_pending(source: &str, kind: RelationshipKind, target: &str) -> PendingRel {
         PendingRel {
+            receiver_type: None,
             source_key: source.to_string(),
             kind,
             target_name: target.to_string(),

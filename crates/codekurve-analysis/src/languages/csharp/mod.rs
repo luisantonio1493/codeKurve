@@ -8,6 +8,7 @@ mod members;
 mod modifiers;
 mod names;
 mod namespaces;
+mod receivers;
 mod relations;
 
 #[cfg(test)]
@@ -82,6 +83,7 @@ pub(super) fn analyze_tree(source: &str, tree: &Tree, relative_path: &str) -> Re
         out: Vec::new(),
         out_rels: Vec::new(),
         pending: Vec::new(),
+        receiver_types: receivers::TypeEnv::new(),
     };
 
     // A `file_scoped_namespace_declaration` has no body — it applies to every

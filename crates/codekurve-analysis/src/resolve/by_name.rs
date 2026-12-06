@@ -8,7 +8,7 @@ use super::dispatch::{Output, Scope};
 use super::edges::{bind_each, global, push_edge, unresolved_ref};
 use super::table::ProjectSymbol;
 use crate::ir::ExtractedRelationship;
-use crate::languages::{analyzer_for, kind_matches, same_resolution_domain};
+use crate::languages::{analyzer_for, kind_matches, narrow_to_receiver, same_resolution_domain};
 
 /// A by-name hit with more candidates than this is noise, not information. On
 /// a real C# API, `x.Name` fanned out to 450 same-named properties and made
@@ -23,7 +23,11 @@ pub(super) fn resolve_by_name(
     text: &str,
     out: &mut Output<'_>,
 ) {
-    let matches = same_domain_candidates(scope, rel.kind, text);
+    let matches = narrow_to_receiver(
+        same_domain_candidates(scope, rel.kind, text),
+        rel.receiver_type.as_deref(),
+        |c| c.qualified_name.as_str(),
+    );
     match matches.as_slice() {
         [] => out.record_unresolved(unresolved_ref(rel, text, "no matching symbol in project")),
         many if many.len() > MAX_AMBIGUOUS_CANDIDATES => {

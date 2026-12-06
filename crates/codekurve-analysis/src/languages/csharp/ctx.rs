@@ -27,6 +27,9 @@ pub(super) struct CsCtx<'a> {
     /// as TypeScript. `using`/base-list/attribute edges never go through this
     /// list.
     pub(super) pending: Vec<PendingRel>,
+    /// Declared types of the names visible in the member body being walked,
+    /// so a call records its receiver's type.
+    pub(super) receiver_types: super::receivers::TypeEnv,
 }
 
 pub(super) fn enclosing_name(ctx: &CsCtx) -> Option<String> {
@@ -91,6 +94,7 @@ pub(super) fn push_contains(
     span: SourceSpan,
 ) {
     out.push(ExtractedRelationship {
+        receiver_type: None,
         source_local_key: container_key.to_string(),
         target: EdgeTarget::Local(target_key.to_string()),
         kind: RelationshipKind::Contains,
