@@ -296,8 +296,9 @@ pub fn unresolved(
 /// there is no pre-existing golden CLI shape to preserve, so one shape
 /// serves both). No `start_line`/`provenance`: `unresolved_references` stores
 /// neither (see [`StoredUnresolved`]); `path` locates the row instead.
+/// `occurrences` appears only when the row groups more than one reference.
 pub fn unresolved_row(u: &StoredUnresolved) -> serde_json::Value {
-    serde_json::json!({
+    let mut row = serde_json::json!({
         "source_symbol_id": u.source_symbol_id,
         "source_qualified_name": u.source_qualified_name,
         "path": u.source_relative_path,
@@ -306,5 +307,9 @@ pub fn unresolved_row(u: &StoredUnresolved) -> serde_json::Value {
         "reason": u.reason,
         "confidence": u.confidence,
         "candidate_count": u.candidate_count,
-    })
+    });
+    if u.occurrences > 1 {
+        row["occurrences"] = serde_json::json!(u.occurrences);
+    }
+    row
 }

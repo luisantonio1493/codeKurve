@@ -14,7 +14,9 @@ use crate::error::Result;
 ///
 /// `source_symbol_id` and `source_qualified_name` are optional because the
 /// column is nullable: file-level references have no owning symbol. The table
-/// stores no `start_line`, `start_column` or `provenance`.
+/// stores no `start_line`, `start_column` or `provenance`, so references that
+/// agree on every stored field are indistinguishable and come back as one row
+/// with their `occurrences` count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredUnresolved {
     pub source_symbol_id: Option<String>,
@@ -27,6 +29,8 @@ pub struct StoredUnresolved {
     pub reason: String,
     pub confidence: String,
     pub candidate_count: u32,
+    /// How many stored references this row stands for (at least 1).
+    pub occurrences: u32,
 }
 
 /// Every reference the analyzer refused to resolve, optionally narrowed by
@@ -36,7 +40,8 @@ pub struct StoredUnresolved {
 /// is `(project_id, target_text)`, so equality is a bounded index seek. A
 /// substring predicate would scan a table that holds hundreds of rows on a
 /// real project. `source_symbol_id` has no index, so it narrows the same
-/// SELECT as an extra filter.
+/// SELECT as an extra filter. Identical references are grouped, and `total`
+/// counts the groups.
 pub fn unresolved(
     conn: &Connection,
     project_id: &str,
@@ -57,14 +62,18 @@ pub fn unresolved(
     let joins = "FROM unresolved_references u
          JOIN files f ON f.id = u.source_file_id
          LEFT JOIN symbols src ON src.id = u.source_symbol_id";
+    let group = "GROUP BY u.source_symbol_id, u.source_file_id, u.relationship_kind,
+                  u.target_text, u.reason, u.confidence, u.candidate_count";
     let rows_sql = format!(
         "SELECT u.source_symbol_id, src.qualified_name, f.relative_path, u.relationship_kind,
-                u.target_text, u.reason, u.confidence, u.candidate_count
+                u.target_text, u.reason, u.confidence, u.candidate_count, COUNT(*)
          {joins}
          WHERE u.project_id = ?{filters}
-         ORDER BY f.relative_path, u.target_text, u.rowid LIMIT ? OFFSET ?"
+         {group}
+         ORDER BY f.relative_path, u.target_text, MIN(u.rowid) LIMIT ? OFFSET ?"
     );
-    let count_sql = format!("SELECT COUNT(*) {joins} WHERE u.project_id = ?{filters}");
+    let count_sql =
+        format!("SELECT COUNT(*) FROM (SELECT 1 {joins} WHERE u.project_id = ?{filters} {group})");
     fetch_page(conn, &count_sql, &rows_sql, binds, page, map_unresolved)
 }
 
@@ -79,6 +88,7 @@ fn map_unresolved(row: &Row) -> rusqlite::Result<StoredUnresolved> {
         reason: row.get(5)?,
         confidence: row.get(6)?,
         candidate_count: row.get::<_, i64>(7)? as u32,
+        occurrences: row.get::<_, i64>(8)? as u32,
     })
 }
 

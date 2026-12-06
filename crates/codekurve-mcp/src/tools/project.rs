@@ -5,7 +5,7 @@ use rmcp::model::CallToolResult;
 use rmcp::ErrorData as McpError;
 use serde_json::{json, Value};
 
-use super::response::{envelope, internal, reply, without_path};
+use super::response::{compact_row, envelope, internal, reply};
 
 /// `codekurve_project_status`: index freshness, counts and staleness.
 pub(super) fn status(session: &Session) -> Result<CallToolResult, McpError> {
@@ -37,7 +37,7 @@ pub(super) fn overview(session: &Session) -> Result<CallToolResult, McpError> {
     let entry_points: Vec<Value> = data
         .entry_points
         .iter()
-        .map(|r| without_path(query::relationship_row(r)))
+        .map(|r| compact_row(query::relationship_row(r)))
         .collect();
     let result = json!({
         "files": data.files,

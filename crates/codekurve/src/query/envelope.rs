@@ -61,9 +61,10 @@ pub fn prune_nulls_deep(value: serde_json::Value) -> serde_json::Value {
     }
 }
 
-/// The MCP response envelope (`schema_version` 2): like [`envelope`] but
-/// `warnings` is omitted when empty and `total` when `None`. The CLI's
-/// `--json` keeps the version-1 [`envelope`].
+/// The MCP response envelope (`schema_version` 3): like [`envelope`] but
+/// `warnings` is omitted when empty, `total` when `None`, and every list of
+/// rows is sent as a table (see [`tabulate`]). The CLI's `--json` keeps the
+/// version-1 [`envelope`].
 pub fn mcp_envelope(
     project: &str,
     result: serde_json::Value,
@@ -72,9 +73,9 @@ pub fn mcp_envelope(
     total: Option<usize>,
 ) -> serde_json::Value {
     let mut envelope = serde_json::json!({
-        "schema_version": 2,
+        "schema_version": 3,
         "project": project,
-        "result": prune_nulls_deep(result),
+        "result": tabulate(prune_nulls_deep(result)),
         "truncated": truncated,
     });
     if !warnings.is_empty() {
@@ -84,6 +85,79 @@ pub fn mcp_envelope(
         envelope["total"] = serde_json::json!(total);
     }
     envelope
+}
+
+/// Fewest rows worth turning into a table: below this the column header
+/// costs more than the repeated keys it saves.
+const MIN_TABLE_ROWS: usize = 2;
+
+/// Rewrites every array of two or more JSON objects, at any depth, as
+/// `{"cols": [...], "rows": [[...], ...]}` so field names are sent once
+/// instead of once per row. A field with the same value in every row moves
+/// to `"common"` and leaves the table. Absent fields become `null` cells.
+pub fn tabulate(value: serde_json::Value) -> serde_json::Value {
+    use serde_json::{Map, Value};
+    match value {
+        Value::Array(items)
+            if items.len() >= MIN_TABLE_ROWS && items.iter().all(Value::is_object) =>
+        {
+            let rows: Vec<Map<String, Value>> = items
+                .into_iter()
+                .filter_map(|item| match tabulate(item) {
+                    Value::Object(map) => Some(map),
+                    _ => None,
+                })
+                .collect();
+            let mut cols: Vec<&String> = Vec::new();
+            for row in &rows {
+                for key in row.keys() {
+                    if !cols.contains(&key) {
+                        cols.push(key);
+                    }
+                }
+            }
+            let (common, varying): (Vec<&String>, Vec<&String>) =
+                cols.into_iter().partition(|key| {
+                    let first = rows[0].get(*key);
+                    first.is_some() && rows.iter().all(|row| row.get(*key) == first)
+                });
+            let table_rows: Vec<Value> = rows
+                .iter()
+                .map(|row| {
+                    Value::Array(
+                        varying
+                            .iter()
+                            .map(|key| row.get(*key).cloned().unwrap_or(Value::Null))
+                            .collect(),
+                    )
+                })
+                .collect();
+            let mut table = Map::new();
+            if !common.is_empty() {
+                let shared: Map<String, Value> = common
+                    .iter()
+                    .map(|key| ((*key).clone(), rows[0][key.as_str()].clone()))
+                    .collect();
+                table.insert("common".into(), Value::Object(shared));
+            }
+            table.insert(
+                "cols".into(),
+                Value::Array(
+                    varying
+                        .iter()
+                        .map(|k| Value::String((*k).clone()))
+                        .collect(),
+                ),
+            );
+            table.insert("rows".into(), Value::Array(table_rows));
+            Value::Object(table)
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(tabulate).collect()),
+        Value::Object(map) => {
+            Value::Object(map.into_iter().map(|(k, v)| (k, tabulate(v))).collect())
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -114,5 +188,27 @@ mod tests {
         let obj = v.as_object().unwrap();
         assert_eq!(obj.len(), 6);
         assert_eq!(obj["total"], 3);
+    }
+
+    #[test]
+    fn tabulate_hoists_shared_fields_and_fills_gaps() {
+        let rows = serde_json::json!([
+            {"name": "a", "kind": "calls", "line": 1},
+            {"name": "b", "kind": "calls"},
+        ]);
+        assert_eq!(
+            tabulate(rows),
+            serde_json::json!({
+                "common": {"kind": "calls"},
+                "cols": ["line", "name"],
+                "rows": [[1, "a"], [null, "b"]],
+            })
+        );
+    }
+
+    #[test]
+    fn tabulate_leaves_single_rows_and_scalars_alone() {
+        let value = serde_json::json!({"one": [{"a": 1}], "n": 3, "tags": ["x", "y"]});
+        assert_eq!(tabulate(value.clone()), value);
     }
 }

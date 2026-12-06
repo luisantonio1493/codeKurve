@@ -62,13 +62,13 @@ fn bare_name(qualified: &str) -> &str {
     local.rsplit('.').next().unwrap_or(local)
 }
 
+/// Lists each candidate with the id that selects it (`--symbol-id`, or
+/// `symbol_id` over MCP), so the caller can retry without another search.
+/// The path is not repeated: it is the `qualified_name` prefix.
 fn ambiguous_message(name: &str, candidates: &[repo::SymbolCandidate]) -> String {
-    let mut message = format!("ambiguous symbol name {name:?}, candidates:");
+    let mut message = format!("ambiguous symbol name {name:?}; pass one symbol id:");
     for c in candidates {
-        message.push_str(&format!(
-            "\n  {} ({}) [{}]",
-            c.qualified_name, c.kind, c.relative_path
-        ));
+        message.push_str(&format!("\n  {} {} ({})", c.id, c.qualified_name, c.kind));
     }
     message
 }
