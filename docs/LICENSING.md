@@ -28,6 +28,6 @@ declare one. Adding a new crate without `license.workspace = true` fails CI.
 - **Pending (through 2026-08-01)**: no license chosen, "do not redistribute"
   (all rights reserved by default).
 - **2026-08-02**: repository made public, `v0.1.0` release binaries published
-  on GitHub Releases, to unblock real installation for Phase 8's pilot — a
-  distribution decision, not yet a licensing one.
+  on GitHub Releases, to unblock real installation — a distribution decision,
+  not yet a licensing one.
 - **2026-08-02 (later same day)**: MIT chosen and applied.

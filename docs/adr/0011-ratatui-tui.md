@@ -17,7 +17,7 @@ needs to draw to a terminal rather than print to one.
 This matters more than a normal dependency question, because the workspace
 carries only **four** direct third-party dependencies today (`rmcp`,
 `tokio`, `notify`, `toml_edit`, plus `serde_json`/`schemars`/`rusqlite`
-beneath them). The dependency policy in `CONTRIBUTING.md` (plan §0.5, §12)
+beneath them). The dependency policy in `CONTRIBUTING.md`
 requires purpose, license, maintenance status, binary-size cost, security
 impact, and the alternative considered before any addition.
 
@@ -48,7 +48,7 @@ layers over existing public APIs:
   multi-week project whose bugs are invisible until someone resizes a window.
 - `crossterm`: the cross-platform terminal backend — raw mode, the alternate
   screen, and key events on Linux/macOS/**Windows console**. Windows is a
-  first-class CI target (`docs/ROADMAP.md`), which rules out the
+  first-class CI target (`.github/workflows/ci.yml`), which rules out the
   termios-only options.
 
 ### Licenses
@@ -176,8 +176,6 @@ SQLite and the Tree-sitter grammars already cost. If this project were a
   count goes from 4 to 6. The dependency policy's bar rises accordingly: any
   *further* TUI dependency (a text-input widget crate, a syntax highlighter)
   needs its own justification, not a reference to this ADR.
-- `docs/ROADMAP.md` records this as scope beyond the master plan's phases
-  0–8 — it was not planned, it was added.
 - `about.toml` and `deny.toml` now accept `Zlib`. Reverting the TUI should
   revert that entry too, once nothing else needs it.
 - Rendering and the event loop are deliberately untested; the state machines

@@ -2,9 +2,9 @@
 
 ## Context
 
-CodeKurve indexes and reads potentially sensitive source code locally. See
-CODEKURVE_MASTER_PLAN.md §5.1 (local-first, non-negotiable) and §29.4
-(network denial: the application must not depend on an HTTP client).
+CodeKurve indexes and reads potentially sensitive source code locally. Local-first
+operation is non-negotiable, and the application must not depend on an HTTP
+client.
 
 ## Decision
 
@@ -33,7 +33,7 @@ explicitly superseding this one.
 
 - Dependency review must flag any new network-capable crate (e.g. `reqwest`,
   `hyper`, `ureq`) as a violation requiring an ADR before merge.
-- No crash reporting, usage analytics, or remote logging in Phase 0/1.
+- No crash reporting, usage analytics, or remote logging.
 - `docs/SECURITY_MODEL.md` and `CONTRIBUTING.md` restate this policy for
   contributors; this ADR is the binding record.
 

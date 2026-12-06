@@ -1,21 +1,19 @@
 # Security Model
 
-Full source: plan §29.
-
 ## Threat model
 
 Indexing secrets, escaping the project root, symlink/path traversal,
 oversized or malformed files, malicious grammars, excessive CPU/RAM,
 database corruption, log injection, oversized MCP output, compromised
 dependencies, accidental execution of repository code, and reading
-sensitive generated artifacts (plan §29.1).
+sensitive generated artifacts.
 
 ## Controls
 
 Never execute analyzed code, package-manager scripts, or repository
 config; never shell out to `npm`/`dotnet`/`cargo`; canonicalize paths;
 symlinks off by default; **no network**; dependency audit and SBOM; release
-checksums (plan §29.2).
+checksums.
 
 Resource limits, as implemented:
 
@@ -28,19 +26,20 @@ Resource limits, as implemented:
   `MAX_SYNTAX_DEPTH` (10,000 levels) are skipped with a warning, and
   extraction runs on a thread with a 256 MiB stack reservation sized for
   that limit (`codekurve_analysis::extract::on_analysis_stack`).
+- **Parse time**: each tree-sitter parse has a time budget
+  (`PARSE_TIMEOUT_MICROS` in `codekurve-analysis/src/languages/mod.rs`). A parse
+  that exceeds it yields no tree and counts as a failed parse.
 - **Graph queries**: every traversal is capped by depth, node, edge and
   time (5 s) budgets and reports truncation.
 
-Not implemented, so not claimed: a parse timeout (tree-sitter parses of
-files within the size cap finish in seconds even when pathological, e.g.
-~2.5 s for 1M nesting levels), an explicit memory budget, and structured
+Not implemented, so not claimed: an explicit memory budget, and structured
 logging with content redaction (output is plain text; nothing logs file
 contents).
 
 ## No-network
 
 The application does not depend on an HTTP client. See
-`docs/ARCHITECTURE.md` and plan §29.4.
+`docs/ARCHITECTURE.md`.
 
 ## One scoped carve-out: `update` / `uninstall --binary`
 
@@ -59,7 +58,7 @@ supply-chain cost plainly.
 
 Respects `.gitignore` plus configurable exclusions; sensitive-file patterns
 (`.env`, `*.pem`, `*.key`, `credentials*`, ...) are excluded by default but
-the policy is configurable, not hardcoded (plan §29.3). `ignore.patterns`
+the policy is configurable, not hardcoded. `ignore.patterns`
 is enforced by discovery for full, incremental and watcher indexing; an
 invalid glob is a hard error.
 
@@ -85,8 +84,7 @@ project, and the MCP search `limit` is clamped to `queries.max_limit`.
 
 ## Storage
 
-SQLite is local, no source-code duplication beyond what's required (plan
-§0.8, §24).
+SQLite is local, with no source-code duplication beyond what's required.
 
 ## Data paths
 

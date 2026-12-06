@@ -6,8 +6,7 @@ CodeKurve is a local-first code intelligence tool: parse a repository, persist
 an index, and answer structural queries fast and safely. The runtime must
 handle CPU-bound parsing/hashing at scale, ship a single cross-platform
 binary, and avoid a class of memory-safety bugs while walking untrusted
-source trees. See CODEKURVE_MASTER_PLAN.md §1 (executive summary, initial
-tech list) and §60 (final startup decision).
+source trees.
 
 ## Decision
 
@@ -25,13 +24,12 @@ Implement CodeKurve in Rust, as a Cargo workspace, from the first commit.
 
 ## Consequences
 
-- Cross-platform CI must build/test on Linux, macOS, and Windows from day
-  one (§37).
+- Cross-platform CI must build and test on Linux, macOS, and Windows
+  (`.github/workflows/ci.yml`).
 - `unsafe_code = "forbid"` is set workspace-wide (design decision, see
   `docs/ARCHITECTURE.md`); no FFI escape hatches without an explicit new ADR.
-- The decision is revisited only per the exit criteria in §58 (throughput,
-  memory, complexity, developer velocity measured after the first vertical
-  slice) — not abandoned because the first parser integration is hard.
+- The decision is revisited only on measured evidence (throughput, memory,
+  complexity, developer velocity), not because an early integration is hard.
 
 ## Status
 

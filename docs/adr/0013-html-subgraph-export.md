@@ -10,10 +10,8 @@ helps a human walk the graph one hop at a time, but it cannot be pasted into a
 ticket, attached to a design review, or read by someone who does not have the
 repo checked out.
 
-One promise stands in the way, and it is advertised in two places:
-
-- `README.md`, "What it is NOT": "No cloud, **no web UI**, no embeddings …"
-- `CODEKURVE_MASTER_PLAN.md` §7 (non-goals): "interfaz web".
+One non-goal stands in the way. The README's "What it is NOT" section said
+"no cloud, **no web UI**, no embeddings".
 
 Read literally, "no web UI" could be taken to forbid emitting HTML at all.
 That reading is wrong, and leaving it ambiguous is worse than either
@@ -117,8 +115,8 @@ meant.
 
 ## Consequences
 
-- The "no web UI" line in `README.md` and plan §7 must from now on be read as
-  "no server or hosted UI". Anyone proposing a long-running process, a port, or
+- The "no web UI" non-goal must from now on be read as "no server or hosted
+  UI". Anyone proposing a long-running process, a port, or
   a hosted view is still proposing a non-goal and needs an ADR that supersedes
   this one.
 - The self-contained rule is a **standing constraint on this file**, not a

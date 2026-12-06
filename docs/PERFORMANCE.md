@@ -4,16 +4,15 @@
 
 Measured on documented hardware/OS/storage, minimum 5 runs, report median
 and p95, separate cold vs warm cache, no comparison to external tools
-without a reproducible methodology (plan §33.4, §36).
+without a reproducible methodology.
 
 ## Fixtures
 
 All three tiers are synthetic, seeded, and generated at runtime by
 `scripts/gen_bench_fixture.py` (TS/C# files with a chain of inheritance and
 cross-file calls, so discovery + extraction + resolution do real work). They
-are never committed (`fixtures/bench/` is gitignored) — this keeps repo size
-flat per the phase's "generate synthetically, don't mirror a real repo"
-decision.
+are never committed (`fixtures/bench/` is gitignored), which keeps the
+repository small.
 
 ## Measured (2026-07-30)
 
@@ -96,15 +95,13 @@ container as the query table, 6 cold runs each: 3.59 s median before,
 crafted file. Skipping the check for small files was rejected because tree
 depth is not safely bounded by file size.
 
-## Budgets (targets, plan §33)
+## Budgets (targets)
 
 | Fixture | Size | Cold index | Notes |
 |---|---|---|---|
 | Small | 100 files / 10k LOC | < 1s | search p95 < 25ms, callers p95 < 50ms |
 | Medium | 1,000 files / 100k–250k LOC | < 8s | search p95 < 50ms, peak memory < 750MB |
 | Large | 10,000 files / 1M+ LOC | < 90s | no OOM on 8GB machine |
-
-Full detail: plan §33.
 
 ## Large tier is not run per-PR
 
@@ -160,11 +157,11 @@ residual when Codex emits a context-window field. Missing secondary telemetry
 is recorded as unavailable, never estimated. As CodeGraph notes, lower
 processed tokens do not by themselves prove lower resident context.
 
-- **Ahorro demostrado**: lower aggregate median tokens, at least 4 of 6 tasks
+- **Demonstrated savings**: lower aggregate median tokens, at least 4 of 6 tasks
   improve, and CodeKurve does not reduce correctness.
-- **Ahorro fuerte**: at least 25% lower aggregate median, at least 5 of 6
+- **Strong savings**: at least 25% lower aggregate median, at least 5 of 6
   tasks improve, and correctness is equal or better.
-- Every other result is **inconcluso**.
+- Every other result is **inconclusive**.
 
 Generated summaries contain aggregate metrics only and are ignored under
 `benchmarks/agent-context/results/`. Raw JSONL is discarded by default. To
@@ -173,8 +170,9 @@ it can contain prompts and must never be committed.
 
 No real cohort has been run yet, so this document makes no savings claim.
 
-## Deferred decision
+## Release profile
 
-`[profile.release]` tuning (LTO, codegen-units, etc., plan §38) is not
-configured in Phase 0; revisit once real workloads exist to measure
-against.
+`[profile.release]` uses fat LTO, one codegen unit and stripped symbols. On
+2026-08-02 this cut the `codekurve-bin` release build from 16.41 MB to 13.62 MB
+(about 17%), at roughly twice the cold build time. `panic = "abort"` is
+deliberately not set, so the TUI panic hook can restore the terminal.

@@ -1,52 +1,33 @@
 # Agent Usage Guide
 
 How an agent (or a human driving one) should use `codekurve mcp` instead of
-grepping the repository cold. This is the reference the spec requirement
-"AGENT_USAGE.md Documents the §28.4 Rules" points at.
+grepping the repository cold.
 
-## The eight rules (plan §28.4, verbatim)
+## The eight rules
 
-Quoted as written in `CODEKURVE_MASTER_PLAN.md` §28.4 ("Guía para agentes"),
-with an English gloss under each for readability.
-
-> Crear `docs/AGENT_USAGE.md` con reglas:
->
-> 1. Consultar CodeKurve antes de hacer una exploración amplia.
-> 2. Usar búsqueda textual directa cuando se busca una cadena literal.
-> 3. Verificar source actual antes de editar.
-> 4. No confiar en edges low confidence para cambios críticos.
-> 5. Usar `trace_path` para flujos.
-> 6. Usar `impact` como candidato, no como garantía.
-> 7. Después de cambios grandes, esperar watcher o ejecutar reindex.
-> 8. Si la respuesta dice stale, leer el archivo actual.
-
-1. **Consultar CodeKurve antes de hacer una exploración amplia.** Query
-   CodeKurve (`search_symbols`, `find_references`, etc.) before doing a broad
-   exploration — don't walk the whole tree by hand when a bounded query
-   answers the same question.
-2. **Usar búsqueda textual directa cuando se busca una cadena literal.** Use
-   direct text search (`grep`/`ripgrep`) when looking for a literal string —
-   CodeKurve indexes structure (symbols, relationships), not arbitrary text.
-3. **Verificar source actual antes de editar.** Verify current source before
-   editing — `get_symbol` reads disk on every call, but always re-check the
-   file yourself before writing to it; the index can lag behind the working
-   tree.
-4. **No confiar en edges low confidence para cambios críticos.** Do not trust
-   low-confidence edges for critical changes — check each row's `confidence`
-   field before relying on it for anything you can't easily revert.
-5. **Usar `trace_path` para flujos.** Use `trace_path` for flows — when you
-   need "does A eventually reach B", trace it explicitly rather than
-   following `find_callers`/`find_callees` by hand.
-6. **Usar `impact` como candidato, no como garantía.** Treat `analyze_impact`
-   as a candidate list, not a guarantee — it is a bounded reverse traversal,
-   not proof that nothing outside the list is affected.
-7. **Después de cambios grandes, esperar watcher o ejecutar reindex.** After
-   large changes, wait for the watcher or run reindex — every tool response
-   carries a stale warning driven by `pending_files`; don't keep querying a
-   known-stale index for a large change without refreshing it first.
-8. **Si la respuesta dice stale, leer el archivo actual.** If a response says
-   stale, read the current file — a stale flag (project-level or per-symbol
-   on `get_symbol`) means the index may not reflect what's on disk right now.
+1. **Query CodeKurve before a broad exploration.** Use `search_symbols`,
+   `find_references`, and the other query tools. Do not walk the whole tree by
+   hand when a bounded query answers the same question.
+2. **Use direct text search for literal strings.** Use `grep` or `ripgrep` when
+   you look for a literal string. CodeKurve indexes structure (symbols and
+   relationships), not arbitrary text.
+3. **Verify the current source before editing.** `get_symbol` reads disk on every
+   call, but re-check the file yourself before writing to it. The index can lag
+   behind the working tree.
+4. **Do not trust low-confidence edges for critical changes.** Check each row's
+   `confidence` field before relying on it for anything you cannot easily revert.
+5. **Use `trace_path` for flows.** When you need "does A eventually reach B",
+   trace it explicitly rather than following `find_callers` and `find_callees`
+   by hand.
+6. **Treat `analyze_impact` as a candidate list, not a guarantee.** It is a
+   bounded reverse traversal. It does not prove that nothing outside the list is
+   affected.
+7. **After large changes, wait for the watcher or run reindex.** Every tool
+   response carries a stale warning driven by `pending_files`. Do not keep
+   querying a known-stale index for a large change without refreshing it first.
+8. **If a response says stale, read the current file.** A stale flag, at project
+   level or per symbol on `get_symbol`, means the index may not match what is on
+   disk right now.
 
 ### `find_callers` empty ≠ "nothing calls this"
 
@@ -263,13 +244,9 @@ area of the codebase interactively.
 
 ## Tool registry
 
-`project_status`, `search_symbols`, `get_symbol`, `find_references`,
+`project_status`, `search_symbols`, `find_routes`, `get_symbol`, `find_references`,
 `find_callers`, `find_callees`, `find_implementations`, `find_unresolved`,
 `trace_path`, `analyze_impact`, `project_overview`, `doctor`, and (gated)
-`reindex`. See
-`openspec/changes/archive/phase-4-mcp/specs/mcp-server/spec.md` for the
-per-tool contract and response envelope of the original twelve (§28.3:
-source paths, line ranges, confidence, provenance, stale warning, total
-count — never unbounded results). `find_unresolved` post-dates that archived
-spec; it returns the same envelope, minus `start_line`/`provenance`, which
-the `unresolved_references` table does not store.
+`reindex`. Every tool returns the same JSON envelope, with a stale warning when
+the index is behind, truncation flags and total counts. Results are always
+bounded. The full response contract is in [MCP](MCP.md).

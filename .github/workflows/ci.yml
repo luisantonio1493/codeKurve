@@ -81,8 +81,8 @@ jobs:
           name: license-report
           path: NOTICE-3rdparty.md
 
-# Deferred (see docs/ROADMAP.md and design decisions):
+# Deferred:
 # - aarch64 Linux runner (macos-latest already covers aarch64 macOS).
 # - doc-tests and a dedicated MSRV job.
-# - dependency caching (no Swatinem/rust-cache in Phase 0 — auditability
-#   over speed; reconsider only when build slowness is measured).
+# - dependency caching (no Swatinem/rust-cache: auditability over speed;
+#   reconsider only when build slowness is measured).

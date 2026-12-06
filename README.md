@@ -1,42 +1,23 @@
 # CodeKurve
 
-A local-first tool that indexes a repository's code structure (symbols,
-relationships, call graphs) into SQLite and exposes fast queries through a
-CLI and an MCP server. See `CODEKURVE_MASTER_PLAN.md` for the full plan.
+CodeKurve is a local code graph for TypeScript, JavaScript and C#. It indexes a
+repository's symbols and relationships (calls, imports, inheritance, framework
+wiring) into a SQLite file and answers structural questions through a CLI, a
+terminal explorer and an MCP server.
 
-## What it is
+It answers questions such as where a symbol is defined, who calls it, what
+implements an interface, and what a change could reach, without re-deriving
+that structure by grepping the tree each time.
 
-CodeKurve answers structural questions about a codebase — where a symbol is
-defined, who calls it, what implements an interface, what the blast radius
-of a change might be — without a human or an agent re-deriving that
-structure by grepping the tree each time (§1).
+CodeKurve is not a compiler, a language server, `ripgrep` or a version control
+system. It runs no server and nothing in the background, uses no embeddings or
+LLM-built graph, and never executes or modifies the code it analyzes.
 
-## What it is NOT
+**Status:** experimental, version 0.3.0. Expect changes between releases.
 
-Not a compiler, not a Language Server, not `ripgrep`, not a VCS. No cloud,
-**no server and no hosted UI** — nothing listens on a port, nothing runs in
-the background for you to browse. No embeddings, no vector database, no
-LLM-built graph, no code execution or modification. Full non-goal list: §7.
+## Install
 
-(`codekurve export` writes a *file*, the same way `--json` and the release
-SBOM do. It is an output format, not a service:
-[`docs/adr/0013-html-subgraph-export.md`](docs/adr/0013-html-subgraph-export.md).)
-
-## Status
-
-**Experimental.** All phases of `CODEKURVE_MASTER_PLAN.md` (0–8) are complete:
-scaffold, TypeScript graph, incremental watcher, MCP server, C# support,
-enterprise hardening, Angular/.NET framework awareness, and a real-repository
-pilot. Phases 0–7 are archived under `openspec/changes/archive/`.
-
-Phase 8 piloted CodeKurve on three real repositories — including a 350-file
-production ASP.NET solution — measured every metric the plan asks for, found
-and fixed three defects no fixture had caught, and concluded **continue**.
-Evidence and honest limitations: [`docs/PILOT_REPORT.md`](docs/PILOT_REPORT.md).
-
-## Installation
-
-macOS/Linux:
+macOS and Linux:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/luisantonio1493/codeKurve/main/install.sh | sh
@@ -48,200 +29,101 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/luisantonio1493/codeKurve/main/install.ps1 | iex
 ```
 
-The prebuilt `.exe` above is unsigned, so Windows Defender/SmartScreen may
-block or quarantine it (`Access is denied` when running, or `Move-Item`
-failing during install). If that happens, or you want to skip it entirely,
-build from source instead — it compiles locally, so nothing gets flagged:
+Both scripts install the latest release binary and add it to your PATH. They
+verify the binary against the release's `SHA256SUMS` and refuse to install on a
+mismatch. Re-run the same command to upgrade.
+
+The prebuilt Windows binary is not code-signed, so Windows Defender or
+SmartScreen may block it. To build locally instead (pinned to a release tag):
 
 ```powershell
 winget install Rustlang.Rustup
 cargo install --git https://github.com/luisantonio1493/codeKurve --tag v0.2.11 codekurve-bin
 ```
 
-This installs the `codekurve` binary to `%USERPROFILE%\.cargo\bin`, which
-`rustup` puts on your PATH automatically. The command is pinned to a release
-tag, so re-running it installs the same version. To upgrade, change `v0.2.11`
-to a newer release tag and run the command again.
+Once installed, `codekurve update` re-runs the install script after you confirm.
+`codekurve uninstall --binary` removes the executable as well as the MCP client
+entries. Plain `codekurve uninstall` removes only the MCP client entries.
 
-Both scripts install the latest release binary and add it to your PATH.
-Before installing, they verify the binary against the release's
-`SHA256SUMS` and refuse to install on a mismatch. Releases after v0.2.11 also
-carry signed build provenance you can check with
-`gh attestation verify <file> --repo luisantonio1493/codeKurve`.
-Re-run the same command to upgrade.
-
-Or, once installed, upgrade from the CLI:
+## Quick start
 
 ```bash
-codekurve update          # add --yes for non-interactive use
+cd path/to/project
+codekurve init                  # create .codekurve/ with the project config
+codekurve index                 # index the project (incremental, safe to re-run)
+codekurve search <query>        # find symbols by name
+codekurve callers --symbol-name <name>
+codekurve status
 ```
 
-`codekurve update` is exactly equivalent to re-running the install script
-above: it prints the command it is about to run, asks for confirmation, then
-spawns it. CodeKurve has no HTTP client and makes no network request of its
-own — the script does the download. Without a terminal to confirm at, it
-refuses unless you pass `--yes`. See
-[`docs/adr/0012-update-via-install-script.md`](docs/adr/0012-update-via-install-script.md),
-which is honest about the supply-chain cost.
+## Commands
 
-To remove the binary: `codekurve uninstall --binary`, or
-`install.sh --uninstall` (`install.ps1 -Uninstall` on Windows) directly.
+Every command accepts `--root <path>` (default: the current directory).
 
-## Quickstart
-
-```bash
-codekurve init
-codekurve index
-codekurve search <query>
-codekurve callers <symbol>
-codekurve unresolved [<target-text>]
-codekurve tui
-codekurve mcp
-codekurve update
-```
-
-Full command surface and flags: `docs/ROADMAP.md`; CLI conventions: the plan
-§27.1.
-
-`codekurve unresolved` answers the question the other queries can't:
-CodeKurve never invents an edge it cannot determine (an external base type, a
-name with zero candidates), and this command — plus the
-`codekurve_find_unresolved` MCP tool — shows those references and the reason
-each one stopped. Reach for it when `callers`/`implementations` come back
-empty for a symbol that obviously has relationships; see
-`docs/AGENT_USAGE.md`.
-
-## Interactive explorer
-
-`codekurve tui [--root <path>]` opens a terminal UI over the same index the
-CLI and the MCP server read — type to search, arrow through the hits, and
-walk the graph without re-running a command per hop.
-
-```text
-┌ codekurve ────────────────────────────────────────────────────┐
-│search: TodoItem█                                              │
-└───────────────────────────────────────────────────────────────┘
-┌ symbols (9) ────────┐┌ TodoItem (class) ───────────────────────┐
-│  Title  property    ││Source/Models/TodoItem.cs:5              │
-│> TodoItem  class    ││                                         │
-│  User  property     ││references (4)                           │
-│  UserId  property   ││ ← MinimalApi.Data.TodoDbContext  persist│
-│                     ││ ← MinimalApi.TodoApi.CreateTodoItem  con│
-└─────────────────────┘└─────────────────────────────────────────┘
- ↑↓ move  ↵ open  i impact  esc back  / search  q quit
-```
-
-| key | action |
+| Command | Purpose |
 |---|---|
-| type / `Backspace` | edit the search box (results update live) |
-| `↑` `↓` | move the selection in the focused list |
-| `↵` | search box → relationship list; on a relationship row, open that symbol |
-| `Tab` / `→` / `←` | move focus between the results and relationship lists |
-| `Esc` / `Backspace` | go back one symbol; with an empty history, return to the search box |
-| `i` | toggle the impact view (reached nodes and depth) for the selected symbol |
-| `/` | jump back to the search box |
-| `q` | quit (outside the search box, where `q` is just a character) |
-| `Ctrl-C` | quit from anywhere |
+| `init [path]` | Create `.codekurve/` in the project |
+| `index` | Index the project; incremental and safe to re-run |
+| `watch [--debounce-ms <n>]` | Re-index on file changes |
+| `status [--json]` | Counts, freshness and schema version |
+| `doctor` | Diagnose the install and the project |
+| `search <query>` | Full-text search over symbols |
+| `symbol <name>` | Details for one symbol |
+| `references`, `callers`, `callees`, `implementations` | Relationships of a symbol |
+| `unresolved [<target-text>]` | References the analyzer did not resolve, and why |
+| `trace <to>` | Path from a source symbol to `<to>` |
+| `impact` | Symbols a change to a source symbol could reach |
+| `export <out.html> [--depth N]` | Write one self-contained HTML graph of a symbol's neighbourhood |
+| `tui` | Terminal code-graph explorer |
+| `mcp` | Serve the query layer over MCP (stdio) |
+| `install [client]`, `uninstall [client] [--binary]` | Configure or remove MCP entries for agent clients |
+| `update [--yes]` | Re-run the published install script |
+| `version` | Print the version |
 
-The right panel lists **references**, not callers, so framework edges
-(`Injects`, `HandlesRoute`, `RegisteredAs`, …) appear — see
-`docs/AGENT_USAGE.md`. A stale index is shown as a warning line rather than
-being silently ignored, and a project with no index refuses to open with the
-same message the CLI gives.
+`references`, `callers`, `callees`, `implementations`, `trace`, `impact` and
+`export` take the symbol as `--symbol-name <name>` or `--symbol-id <id>`. They
+also accept `--limit`, `--offset`, `--min-confidence` and `--json`. `trace`
+takes its target as a positional argument, and the source comes from the flags.
 
-Requires a real terminal; it is not part of the MCP surface, and no
-non-interactive command's behaviour changed. Rationale and dependency
-justification: [`docs/adr/0011-ratatui-tui.md`](docs/adr/0011-ratatui-tui.md).
+**Unresolved references.** CodeKurve does not guess an edge it cannot determine,
+such as an external base type or a name with no candidates. `unresolved` lists
+those references and the reason each one stopped. Use it when `callers` or
+`implementations` come back empty for a symbol you expect to have relationships.
 
-## HTML subgraph export
+**Explorer.** `codekurve tui` needs a real terminal. Type to search, use the
+arrow keys to move, `Enter` to open a relationship, `i` to toggle the impact
+view, `Esc` to go back and `q` to quit.
 
-```bash
-codekurve export graph.html --symbol-name DBContext
-codekurve export graph.html --symbol-name UserController --depth 3 --yes
-```
+**Export.** `codekurve export` writes one HTML file with all CSS, JavaScript and
+SVG inlined, so it opens offline with `file://`. Dashed edges are framework
+inferences, and solid edges are parsed or resolved facts. An existing output
+file is refused unless you pass `--yes`.
 
-Writes **one self-contained HTML file** picturing a symbol's neighbourhood in
-both directions at once — what it reaches *and* what reaches it — then stops.
-Open it with `file://`; there is no server, no daemon and no network. All CSS,
-JS and geometry are inlined, so it renders identically with the cable
-unplugged, and it survives being emailed or attached to a ticket.
+## Languages and frameworks
 
-- Layout is **radial by BFS depth**, computed in Rust: the focus symbol at the
-  centre, one ring per hop. Distance therefore *means* hops, and the same
-  index always produces byte-identical output.
-- **Dashed edges are `Heuristic`-provenance** — framework inferences (Angular
-  DI, ASP.NET routing, EF Core, …), never parsed facts. Solid edges are
-  `Extracted`/`Resolved`. Colour is the relationship kind, opacity is
-  confidence, and the legend says all three.
-- Hover a node for its full qualified name and path; click it to keep only its
-  incident edges lit.
-- The same BFS caps `impact`/`trace` respect apply. If one fired, the file says
-  so in a banner — a picture that silently omits nodes is worse than one that
-  admits it.
+- TypeScript, JavaScript (including `.tsx`) and C#.
+- Angular and .NET idioms (DI registrations, routes, controllers, minimal APIs,
+  Azure Functions triggers, EF Core `DbSet` mappings) are recognized in a
+  separate pass. Those edges are marked heuristic and never reported as facts.
+- Analysis is syntactic. There is no compiler, so overloads, generics and dynamic
+  dispatch are matched by name, and ambiguous references are reported as
+  unresolved.
 
-Flags: `--symbol-name <name>` or `--symbol-id <id>`, `--depth N` (default 2),
-`--min-confidence <level>`, `--root <path>`. An existing output path is
-refused unless `--yes` is passed.
-
-## Supported languages
-
-CodeKurve indexes TypeScript, JavaScript, and C#. See the concise coverage
-matrix and C# limitations in [docs/LANGUAGES.md](docs/LANGUAGES.md).
-
-## Framework awareness
-
-CodeKurve recognizes Angular (`@Component`, `@Injectable`, DI, routes) and
-.NET (attribute-driven controllers/Azure Functions, minimal APIs, DI
-registration, EF Core) idioms as a separate heuristic pass downstream of
-extraction. Every framework edge is marked `Heuristic` and never upgrades to
-a resolved fact. Full catalogue, confidence semantics, and published
-limitations: [docs/FRAMEWORKS.md](docs/FRAMEWORKS.md).
+Details: [docs/LANGUAGES.md](docs/LANGUAGES.md) and
+[docs/FRAMEWORKS.md](docs/FRAMEWORKS.md).
 
 ## MCP server
 
-`codekurve mcp` serves the query layer over MCP stdio for agent clients
-(Claude Code, Codex) instead of ad-hoc grepping. Full rules and client setup:
-`docs/AGENT_USAGE.md`.
+`codekurve mcp --root <path>` serves the query layer over MCP on stdio. There is
+no port and no auth surface; the client starts and stops the process.
 
-Quick start: `codekurve install` detects every MCP client installed on the
-machine (`claude-code`, `cursor`, `codex-cli`, `copilot` (VS Code),
-`opencode`) and configures the ones you pick. Detection is filesystem
-probing only; CodeKurve never shells out.
+`codekurve install` detects the MCP clients installed on the machine (Claude
+Code, Cursor, Codex CLI, GitHub Copilot in VS Code and OpenCode), then writes
+their config after backing up any existing file. It shows a checkbox picker in
+a terminal. You can also name one client: `codekurve install claude-code`.
+`codekurve uninstall [client]` removes only the `codekurve` entry.
 
-In a terminal it opens a checkbox picker — detected agents start checked,
-undetected ones are listed greyed out and cannot be selected (use
-`codekurve install <client>` to force one):
-
-```text
-┌ codekurve install ──────────────────────────────────────┐
-│ Detected agents:                                        │
-│                                                         │
-│ > [x] claude-code   .mcp.json                           │
-│   [x] cursor        .cursor/mcp.json                    │
-│   [ ] codex-cli     ~/.codex/config.toml (not detected) │
-│   [ ] copilot       .vscode/mcp.json     (not detected) │
-│   [x] opencode      opencode.json                       │
-└─────────────────────────────────────────────────────────┘
- space toggle  ↵ install  q cancel
-```
-
-`space` toggles, `↵` installs the checked set, `q`/`Esc` cancels without
-writing anything. Pass `--yes`, pipe stdin, or name a client and the picker
-never appears — those paths print the plan and behave exactly as before.
-
-To target one client instead, name it: `codekurve install <client>`.
-`codekurve uninstall [<client>]` reverses it, removing only the `codekurve`
-entry and leaving sibling servers intact. The distinction is worth being
-explicit about:
-
-- `codekurve uninstall` — agent configs only. The binary is left alone.
-- `codekurve uninstall --binary` — agent configs **and** the executable. This
-  spawns `install.sh --uninstall` (`install.ps1 -Uninstall` on Windows) and
-  follows the same rules as `codekurve update`: it prints the exact command,
-  confirms, and refuses without a terminal unless `--yes` is passed.
-
-Or add this to `.mcp.json` by hand (`codekurve` on PATH after
-[installing](#installation), or an absolute path to the binary):
+To configure a client by hand, add this to `.mcp.json`:
 
 ```json
 {
@@ -255,23 +137,57 @@ Or add this to `.mcp.json` by hand (`codekurve` on PATH after
 }
 ```
 
-## Security promise
+Tools:
 
-Local-only, no network, no telemetry, respects `.gitignore`, never executes
-analyzed code. CodeKurve has no HTTP client dependency at all: indexing,
-querying, watching and MCP make zero network requests and spawn zero
-subprocesses. The single scoped exception is `codekurve update` /
-`codekurve uninstall --binary`, which you must type yourself and confirm, and
-which spawns the published install script rather than downloading anything
-from Rust — see
-[`docs/adr/0012-update-via-install-script.md`](docs/adr/0012-update-via-install-script.md).
-Full model: `docs/SECURITY_MODEL.md` (plan §5.8, §29).
+- `codekurve_project_status`: index freshness, counts and staleness.
+- `codekurve_project_overview`: project-wide counts, language breakdown and route entry points.
+- `codekurve_search_symbols`: search by name or qualified name.
+- `codekurve_get_symbol`: one symbol by id. Source is read from disk on each call, and drift from the indexed span is flagged.
+- `codekurve_find_references`, `codekurve_find_callers`, `codekurve_find_callees`, `codekurve_find_implementations`: relationships of a symbol.
+- `codekurve_find_unresolved`: references the analyzer did not resolve, with reasons.
+- `codekurve_find_routes`: framework-recognized HTTP route bindings.
+- `codekurve_trace_path`: bounded path from one symbol to another.
+- `codekurve_analyze_impact`: bounded reverse traversal of what could depend on a symbol.
+- `codekurve_doctor`: the same checks as `codekurve doctor`.
+- `codekurve_reindex`: runs an index. Listed only when `[mcp] allow_reindex = true` is set in the project config.
 
-## Limitations
+Responses are JSON envelopes with `schema_version` 2, a `truncated` flag and
+total counts. See [docs/MCP.md](docs/MCP.md). Rules for agents, such as
+querying before broad exploration and re-reading files before editing, are in
+[docs/AGENT_USAGE.md](docs/AGENT_USAGE.md).
 
-Single repository, no dynamic-dispatch resolution guarantees, no semantic
-analysis beyond what's listed in §6/§7 of the plan for v0.1.
+## Security model
 
-## Licensing
+- **Local only.** The binary has no HTTP client dependency. Indexing, querying,
+  watching and the MCP server make no network requests and spawn no subprocesses.
+- **One exception.** `codekurve update` and `codekurve uninstall --binary` run the
+  published install script, which performs the download or removal. You must type
+  the command yourself. It prints the exact command, asks for `[y/N]`, and refuses
+  without a terminal unless you pass `--yes`.
+- **No execution.** Analyzed code, package-manager scripts and repository config
+  are never executed.
+- **Scoped reads.** Indexing respects `.gitignore` and default exclusions for
+  dependency folders, build output and secret files. Symlinks are not followed by
+  default, and source reads stay under the project root.
+- **Bounded work.** File size, file count, syntax depth, parse time and graph
+  traversal are all capped, and capped results report truncation.
+- **Owner-only files on Unix.** The index database is created `0600` and
+  `.codekurve/` as `0700`.
+- **Verified downloads, not verified scripts.** The installers check the binary's
+  SHA-256. The install script itself is not verified, and binaries are not
+  code-signed.
 
-MIT. See [`LICENSE`](LICENSE) and `docs/LICENSING.md` for the rationale.
+Full model: [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md). Reporting: [SECURITY.md](SECURITY.md).
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) and [data model](docs/DATA_MODEL.md)
+- [MCP tools](docs/MCP.md) and [agent usage](docs/AGENT_USAGE.md)
+- [Languages](docs/LANGUAGES.md) and [framework awareness](docs/FRAMEWORKS.md)
+- [Security model](docs/SECURITY_MODEL.md) and [performance](docs/PERFORMANCE.md)
+- [Architecture decision records](docs/adr/)
+- [Contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md) and [security policy](SECURITY.md)
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [docs/LICENSING.md](docs/LICENSING.md).

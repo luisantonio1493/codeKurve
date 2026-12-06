@@ -154,15 +154,15 @@ every hop through a framework kind stays visibly heuristic.
 ## Published limitations
 
 These are deliberate scope boundaries, not defects. Framework recognition is
-in-process, tree-sitter-only pattern matching — the same constraint phases 5
-and 6 already committed to for C#. No Roslyn, MSBuild, `tsc`, or other
-out-of-process type checker is invoked.
+in-process, tree-sitter-only pattern matching, the same constraint that applies
+to C# analysis. No Roslyn, MSBuild, `tsc`, or other out-of-process type checker
+is invoked.
 
 | Limitation | Effect on results |
 |---|---|
 | Angular HTML templates | `routerLink`, template bindings, `*ngIf`/control flow, and component usage inside markup produce no edges. No HTML/template grammar is added. |
 | Legacy `@NgModule` fields | Only `providers` and `imports` arrays are read. `declarations`/`entryComponents` and other legacy fields are not covered. |
-| Other TS decorator frameworks | NestJS, TypeORM, class-validator, and similar inherit the generic `Decorates` edge for free (from PR2's decorator walking) but have no dedicated recognition catalogue. |
+| Other TS decorator frameworks | NestJS, TypeORM, class-validator, and similar inherit the generic `Decorates` edge from decorator extraction but have no dedicated recognition catalogue. |
 | Blazor, Razor, MVC views, SignalR, gRPC, message buses | No `Publishes`/`Subscribes` edges exist; MassTransit/message-bus wiring, SignalR hubs, gRPC services, and Razor/Blazor views are not modelled. |
 | Runtime/reflection-based DI | Assembly scanning, reflection-based registration, and any DI wiring without direct attribute or call-site evidence produce no edge. |
 | Convention-based MVC routing | Routes inferred purely by naming convention (no `[Route]`/`[Http*]` attribute) are not recognized. |
@@ -171,7 +171,7 @@ out-of-process type checker is invoked.
 | Bare feature registrations do not resolve | `AddOpenApi()`/`AddControllers()`-style calls are recognized, but their target is a framework feature name with no project symbol behind it, so they end as `UnresolvedReference` rows rather than stored edges. Only typed registrations (`AddDbContext<T>()`) and the lifetime pair reach the graph as edges. |
 | Registration options lambdas | `AddDbContext(o => o.UseSqlServer(cs))` and `AddCors(o => o.AddPolicy(...))` are recognized only by the outer call name; nothing inside the configuration lambda (connection strings, provider choice, named policies) is modelled. |
 | EF Core's single narrow exception | The only generic-type-argument-derived edge in the system is `DbSet<T>` inside a `DbContext` subclass → `PersistsTo`. General generic type-argument resolution is out of scope; `List<T>`, `Task<T>`, `IQueryable<T>`, and `Dictionary<K,V>` produce no edge regardless of context. |
-| Cross-stack edges | An Angular `HttpClient` call is never linked to the .NET endpoint it hits — that needs a URL-matching model this phase does not build. |
+| Cross-stack edges | An Angular `HttpClient` call is never linked to the .NET endpoint it hits — that needs a URL-matching model, which is not built. |
 | No new `SymbolKind` | Framework roles are tags on existing symbols (`FrameworkRole`), never a new kind; a `Controller` is still a `Class`. |
 
 For C#'s pre-existing structural limitations (no semantic compilation, no

@@ -3,7 +3,7 @@
 
 CodeKurve is MIT-licensed (see LICENSE and docs/LICENSING.md). Until
 2026-08-02 this script enforced the *opposite* invariant — that licensing
-stay undecided (plan §40) — and failed on any license artifact at all. That
+stay undecided — and failed on any license artifact at all. That
 guard did its job through the undecided period; once MIT was deliberately
 chosen it became a false alarm, so it is inverted here rather than deleted:
 the failure mode worth guarding is no longer "a license appeared by
