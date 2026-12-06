@@ -37,6 +37,8 @@ pub fn search(s: &Session, q: &SearchInput) -> Result<Page<StoredSymbol>, Comman
         rows,
         total,
         truncated,
+        next_offset: None,
+        offset: 0,
     })
 }
 

@@ -63,19 +63,22 @@ pub fn prune_nulls_deep(value: serde_json::Value) -> serde_json::Value {
 
 /// The MCP response envelope (`schema_version` 3): like [`envelope`] but
 /// `warnings` is omitted when empty, `total` when `None`, and every list of
-/// rows is sent as a table (see [`tabulate`]). The CLI's `--json` keeps the
-/// version-1 [`envelope`].
+/// rows is sent as a table (see [`tabulate`]). `whole` says the response
+/// holds the entire result rather than one page of several; only then are
+/// shared fields hoisted to `common`, so every page of a paged result has the
+/// same columns. The CLI's `--json` keeps the version-1 [`envelope`].
 pub fn mcp_envelope(
     project: &str,
     result: serde_json::Value,
     warnings: Vec<String>,
     truncated: bool,
     total: Option<usize>,
+    whole: bool,
 ) -> serde_json::Value {
     let mut envelope = serde_json::json!({
         "schema_version": 3,
         "project": project,
-        "result": tabulate(prune_nulls_deep(result)),
+        "result": tabulate(prune_nulls_deep(result), whole),
         "truncated": truncated,
     });
     if !warnings.is_empty() {
@@ -93,9 +96,10 @@ const MIN_TABLE_ROWS: usize = 2;
 
 /// Rewrites every array of two or more JSON objects, at any depth, as
 /// `{"cols": [...], "rows": [[...], ...]}` so field names are sent once
-/// instead of once per row. A field with the same value in every row moves
-/// to `"common"` and leaves the table. Absent fields become `null` cells.
-pub fn tabulate(value: serde_json::Value) -> serde_json::Value {
+/// instead of once per row. With `hoist`, a field with the same value in
+/// every row moves to `"common"` and leaves the table. Absent fields become
+/// `null` cells.
+pub fn tabulate(value: serde_json::Value, hoist: bool) -> serde_json::Value {
     use serde_json::{Map, Value};
     match value {
         Value::Array(items)
@@ -103,7 +107,7 @@ pub fn tabulate(value: serde_json::Value) -> serde_json::Value {
         {
             let rows: Vec<Map<String, Value>> = items
                 .into_iter()
-                .filter_map(|item| match tabulate(item) {
+                .filter_map(|item| match tabulate(item, hoist) {
                     Value::Object(map) => Some(map),
                     _ => None,
                 })
@@ -119,7 +123,7 @@ pub fn tabulate(value: serde_json::Value) -> serde_json::Value {
             let (common, varying): (Vec<&String>, Vec<&String>) =
                 cols.into_iter().partition(|key| {
                     let first = rows[0].get(*key);
-                    first.is_some() && rows.iter().all(|row| row.get(*key) == first)
+                    hoist && first.is_some() && rows.iter().all(|row| row.get(*key) == first)
                 });
             let table_rows: Vec<Value> = rows
                 .iter()
@@ -152,10 +156,14 @@ pub fn tabulate(value: serde_json::Value) -> serde_json::Value {
             table.insert("rows".into(), Value::Array(table_rows));
             Value::Object(table)
         }
-        Value::Array(items) => Value::Array(items.into_iter().map(tabulate).collect()),
-        Value::Object(map) => {
-            Value::Object(map.into_iter().map(|(k, v)| (k, tabulate(v))).collect())
+        Value::Array(items) => {
+            Value::Array(items.into_iter().map(|v| tabulate(v, hoist)).collect())
         }
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(k, v)| (k, tabulate(v, hoist)))
+                .collect(),
+        ),
         other => other,
     }
 }
@@ -197,7 +205,7 @@ mod tests {
             {"name": "b", "kind": "calls"},
         ]);
         assert_eq!(
-            tabulate(rows),
+            tabulate(rows, true),
             serde_json::json!({
                 "common": {"kind": "calls"},
                 "cols": ["line", "name"],
@@ -209,6 +217,15 @@ mod tests {
     #[test]
     fn tabulate_leaves_single_rows_and_scalars_alone() {
         let value = serde_json::json!({"one": [{"a": 1}], "n": 3, "tags": ["x", "y"]});
-        assert_eq!(tabulate(value.clone()), value);
+        assert_eq!(tabulate(value.clone(), true), value);
+    }
+
+    #[test]
+    fn tabulate_without_hoist_keeps_every_column() {
+        let rows = serde_json::json!([{"a": 1, "k": "x"}, {"a": 2, "k": "x"}]);
+        assert_eq!(
+            tabulate(rows, false),
+            serde_json::json!({"cols": ["a", "k"], "rows": [[1, "x"], [2, "x"]]})
+        );
     }
 }

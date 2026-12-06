@@ -17,7 +17,7 @@ pub use envelope::{drop_keys, envelope, mcp_envelope, prune_nulls, prune_nulls_d
 pub use graph::{
     bfs_rows, impact, path_rows, relationship_anchor, relationship_anchor_is_target,
     relationship_row, relationship_row_compact, relationships, trace, unresolved, unresolved_row,
-    RelKind, UnresolvedFilter,
+    unresolved_targets, RelKind, UnresolvedFilter,
 };
 pub use page::Page;
 pub use reindex::reindex;

@@ -274,3 +274,33 @@ fn trace_and_impact_run_end_to_end() {
         .assert()
         .success();
 }
+
+/// Impact follows dependency edges only: a method's callers are reached, but
+/// not its enclosing class, and so not every field typed as that class.
+#[test]
+fn impact_of_a_method_does_not_climb_to_its_class() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    std::fs::write(
+        root.join("Service.cs"),
+        "class Service { public void Run() {} }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Holder.cs"),
+        "class Holder { Service svc; void Go() { svc.Run(); } }\n",
+    )
+    .unwrap();
+    ck().arg("init").arg(root).assert().success();
+    ck().arg("index").arg("--root").arg(root).assert().success();
+
+    ck().arg("impact")
+        .arg("--symbol-name")
+        .arg("Service.cs::Service.Run")
+        .arg("--root")
+        .arg(root)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Holder.Go"))
+        .stdout(predicate::str::contains("Holder.svc").not());
+}

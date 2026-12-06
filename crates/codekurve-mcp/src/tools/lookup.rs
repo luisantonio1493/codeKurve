@@ -7,7 +7,7 @@ use rmcp::ErrorData as McpError;
 use serde_json::{json, Value};
 
 use super::inputs::{FindRoutesInput, GetSymbolInput, SearchSymbolsInput};
-use super::response::{bounded_limit, compact_row, envelope, internal, reply};
+use super::response::{bounded_limit, compact_row, envelope, internal, page_envelope, reply};
 
 /// Upper bound on one route page: a route row can carry a long framework
 /// path, so one response stays bounded and callers page with `offset`.
@@ -38,12 +38,11 @@ pub(super) fn search(
             })
         })
         .collect();
-    Ok(reply(envelope(
+    Ok(reply(page_envelope(
         session,
         warnings,
         Value::Array(rows),
-        page.truncated,
-        Some(page.total),
+        &page,
     )))
 }
 
@@ -64,14 +63,14 @@ pub(super) fn routes(
     let rows: Vec<Value> = page
         .rows
         .iter()
-        .map(|r| compact_row(query::relationship_row(r)))
+        // Every route row is a `handlesroute` edge.
+        .map(|r| query::drop_keys(compact_row(query::relationship_row(r)), &["kind"]))
         .collect();
-    Ok(reply(envelope(
+    Ok(reply(page_envelope(
         session,
         warnings,
         Value::Array(rows),
-        page.truncated,
-        Some(page.total),
+        &page,
     )))
 }
 

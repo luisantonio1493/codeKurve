@@ -101,7 +101,7 @@ impl CodeKurve {
     }
 
     #[tool(
-        description = "Explain a missing relationship: lists references the analyzer could not resolve, with the reason (e.g. external base class, no or ambiguous candidates). Use when find_callers/find_implementations come back empty. Filter by target_text (exact), symbol_id/symbol_name, or none for all"
+        description = "Explain a missing relationship: lists references the analyzer could not resolve, with the reason (e.g. external base class, no or ambiguous candidates). Use when find_callers/find_implementations come back empty. Filter by target_text (exact) or symbol_id/symbol_name; with no filter, returns one row per missing name (by_target: references, files), most referenced first"
     )]
     async fn codekurve_find_unresolved(
         &self,
@@ -121,7 +121,7 @@ impl CodeKurve {
     }
 
     #[tool(
-        description = "Bounded reverse traversal — everything that potentially depends on a symbol"
+        description = "Bounded reverse traversal over dependency edges (calls, references, types, inheritance, DI, routes): what a change to a symbol can reach, nearest first. Pages with limit/offset; next_offset is present when more rows remain"
     )]
     async fn codekurve_analyze_impact(
         &self,

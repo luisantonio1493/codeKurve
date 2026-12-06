@@ -109,19 +109,51 @@ pub fn routes(
     route_query: Option<&str>,
     page: PageRequest,
 ) -> Result<Paged<StoredRelationship>> {
-    let pattern = format!(
-        "%{}%",
-        escape_like(&route_query.unwrap_or("").replace('/', "").to_lowercase())
-    );
-    let filter = "WHERE r.project_id = ? AND r.kind = 'handlesroute'
-           AND LOWER(REPLACE(COALESCE(r.target_external, ''), '/', '')) LIKE ? ESCAPE '\\'";
+    let query = route_query.unwrap_or("").trim_matches('/').to_lowercase();
+    let pattern = format!("%{}%", escape_like(&query.replace('/', "")));
     let rows_sql = format!(
-        "SELECT {RELATIONSHIP_COLUMNS} {RELATIONSHIP_JOINS} {filter}
-         ORDER BY r.target_external, src.qualified_name, r.rowid LIMIT ? OFFSET ?"
+        "SELECT {RELATIONSHIP_COLUMNS} {RELATIONSHIP_JOINS}
+         WHERE r.project_id = ? AND r.kind = 'handlesroute'
+           AND LOWER(REPLACE(COALESCE(r.target_external, ''), '/', '')) LIKE ? ESCAPE '\\'
+         ORDER BY r.target_external, src.qualified_name, r.rowid"
     );
-    let count_sql = format!("SELECT COUNT(*) {RELATIONSHIP_JOINS} {filter}");
-    let binds = vec![Value::from(project_id.to_string()), Value::from(pattern)];
-    fetch_page(conn, &count_sql, &rows_sql, binds, page, map_relationship)
+    // A project declares a few hundred routes at most, so every match is read
+    // and ranked here, then the page is cut.
+    let mut all = conn
+        .prepare_cached(&rows_sql)?
+        .query_map(rusqlite::params![project_id, pattern], map_relationship)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if !query.is_empty() {
+        all.sort_by_key(|row| route_rank(row.target_external.as_deref().unwrap_or(""), &query));
+    }
+    let total = all.len();
+    let rows = all
+        .into_iter()
+        .skip(page.offset)
+        .take(page.limit.unwrap_or(usize::MAX))
+        .collect();
+    Ok(Paged { rows, total })
+}
+
+/// How well `route` (`"POST api/Register"`) matches `query` (lowercase, no
+/// outer slashes); lower ranks first. The stable sort keeps the SQL order
+/// within a rank.
+fn route_rank(route: &str, query: &str) -> u8 {
+    let route = route.to_lowercase();
+    let path = route
+        .split_once(' ')
+        .map_or(route.as_str(), |(_, path)| path)
+        .trim_matches('/');
+    let segment = |s: &str| s == query;
+    if route == query || path == query || path.rsplit('/').next().is_some_and(segment) {
+        0
+    } else if path.split('/').any(segment) {
+        1
+    } else if path.split('/').any(|s| s.starts_with(query)) {
+        2
+    } else {
+        3
+    }
 }
 
 /// Relative confidence ordering for `--min-confidence` filtering. Higher is
@@ -523,5 +555,14 @@ mod tests {
         // Second call takes the `PRAGMA optimize` branch and keeps the plan.
         db::refresh_planner_stats(&conn).unwrap();
         assert!(query_plan(&conn, &callers_sql).contains("idx_relationships_target_kind"));
+    }
+
+    #[test]
+    fn route_rank_puts_exact_and_segment_matches_first() {
+        assert_eq!(route_rank("POST api/Register", "register"), 0);
+        assert_eq!(route_rank("POST api/register", "api/register"), 0);
+        assert_eq!(route_rank("GET api/Register/{id}", "register"), 1);
+        assert_eq!(route_rank("POST api/RegisterMember", "register"), 2);
+        assert_eq!(route_rank("POST api/MemberRegister", "register"), 3);
     }
 }
