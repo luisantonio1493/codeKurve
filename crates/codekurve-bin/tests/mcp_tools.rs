@@ -1,5 +1,5 @@
-//! Spawned-process integration tests (task 5.8, extends PR4's `handshake.rs`
-//! harness style) for the eight PR5 read tools. One fixture project — see
+//! Spawned-process integration tests, in the same harness style as
+//! `handshake.rs`, for the eight read tools. One fixture project — see
 //! `seed_project` — gives every scenario a controlled shape: `getEligibility`
 //! (called by both `callLocal`, same file, and `callAmbiguous`, cross-file)
 //! plus an unrelated `unused` symbol with zero callers, so `find_callers`
@@ -141,7 +141,7 @@ impl McpSession {
     }
 }
 
-/// Successful `tools/call` responses carry the §27.5/§28.3 envelope as the
+/// Successful `tools/call` responses carry the standard envelope as the
 /// first content block's text.
 fn envelope_of(call_result: &serde_json::Value) -> serde_json::Value {
     assert_eq!(
@@ -168,8 +168,8 @@ fn assert_no_nulls(value: &serde_json::Value, whole: &serde_json::Value) {
 }
 
 /// `project_overview`/`doctor`/`project_status` don't paginate, so their
-/// envelope has no `total` key (`query::envelope(.., None)`, task 2.9's
-/// "no `total` key" shape) — the same five fields [`assert_envelope_shape`]
+/// envelope has no `total` key (`query::envelope(.., None)`) — the same five
+/// fields [`assert_envelope_shape`]
 /// checks, minus `total`.
 fn assert_envelope_shape_without_total(envelope: &serde_json::Value) {
     let obj = envelope.as_object().expect("envelope must be an object");
@@ -263,7 +263,7 @@ fn all_read_tools_return_the_28_3_envelope() {
         .get("path_prefix")
         .is_none());
     // `codekurve_reindex` stays absent — `[mcp] allow_reindex` defaults to
-    // off (task 6.4, covered end-to-end in `tests/reindex.rs`).
+    // off (covered end-to-end in `tests/reindex.rs`).
     assert!(!tool_names.contains(&"codekurve_reindex"));
 
     let result = session.call(
@@ -345,8 +345,7 @@ fn all_read_tools_return_the_28_3_envelope() {
     );
     let symbol_id = hit["id"].as_str().unwrap().to_string();
 
-    // get_symbol, chained off the search hit's id (design "SymbolHit carries
-    // id").
+    // get_symbol, chained off the search hit's id.
     let result = session.call("codekurve_get_symbol", serde_json::json!({"id": symbol_id}));
     let envelope = envelope_of(&result);
     assert_envelope_shape(&envelope);
@@ -372,8 +371,8 @@ fn all_read_tools_return_the_28_3_envelope() {
     assert_eq!(envelope["total"], 2);
     assert_eq!(envelope["truncated"], false);
     // The fixed anchor (getEligibility, what every caller row points at)
-    // lives once at `result.anchor` — never repeated per row (§ token-cost:
-    // it used to be 3 fields x every row, same value each time).
+    // lives once at `result.anchor`, never repeated per row (repeating it cost
+    // three fields on every row, the same value each time).
     assert_eq!(
         envelope["result"]["anchor"]["qualified_name"],
         "src/a.ts::getEligibility"
@@ -443,7 +442,7 @@ fn all_read_tools_return_the_28_3_envelope() {
 
     // find_unresolved: the row `find_callers`/`find_references` can never
     // return, because the analyzer refused to guess an edge for it — the
-    // §28.3 envelope plus the recorded `reason`.
+    // envelope plus the recorded `reason`.
     let result = session.call("codekurve_find_unresolved", serde_json::json!({}));
     let envelope = envelope_of(&result);
     assert_envelope_shape(&envelope);
@@ -647,7 +646,7 @@ fn find_routes_paginates_and_rejects_unknown_fields() {
     session.finish();
 }
 
-/// Task 5.10: `--limit 1` on `find_callers` (2 real callers) caps the
+/// `--limit 1` on `find_callers` (2 real callers) caps the
 /// result — `truncated: true` and `total` greater than the returned rows.
 #[test]
 fn capped_result_is_marked_truncated() {
@@ -670,7 +669,7 @@ fn capped_result_is_marked_truncated() {
     session.finish();
 }
 
-/// Task 5.11: stale warning present when `pending_files > 0`, absent when
+/// Stale warning present when `pending_files > 0`, absent when
 /// `0` — asserted via a direct `codekurve_project_status` call, never a
 /// filesystem walk.
 #[test]
@@ -754,7 +753,7 @@ fn get_symbol_flags_file_changed_since_index() {
     session.finish();
 }
 
-/// Task 6.5: `NotIndexed` session (config present, no `codekurve index` run
+/// `NotIndexed` session (config present, no `codekurve index` run
 /// yet) — query tools answer degraded (never a hard MCP protocol error) with
 /// a warning, and never trigger an index run themselves.
 #[test]
@@ -804,7 +803,7 @@ fn not_indexed_session_answers_degraded_without_auto_indexing() {
     session.finish();
 }
 
-/// QRY-11: a server started before the first `codekurve index` recovers on
+/// A server started before the first `codekurve index` recovers on
 /// its own once the index exists, instead of answering "not indexed" until
 /// the client restarts it.
 #[test]
@@ -841,7 +840,7 @@ fn not_indexed_session_picks_up_an_index_created_later() {
     session.finish();
 }
 
-/// Task 6.6: stale index (`pending_files > 0`) is served as-is, warning set
+/// Stale index (`pending_files > 0`) is served as-is, warning set
 /// — a query tool call must never trigger a reindex on its own.
 #[test]
 fn stale_index_is_served_as_is_never_auto_reindexed() {
@@ -878,7 +877,7 @@ fn stale_index_is_served_as_is_never_auto_reindexed() {
     assert_eq!(pending, 5);
 }
 
-/// Task 6.8: golden coverage for `project_overview` and `doctor`.
+/// Golden coverage for `project_overview` and `doctor`.
 #[test]
 fn project_overview_and_doctor_return_the_28_3_envelope() {
     let tmp = tempfile::tempdir().unwrap();

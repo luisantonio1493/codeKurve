@@ -1,8 +1,7 @@
-//! Spawned-process integration tests (task 6.7, extends PR4/PR5's harness
-//! style in `handshake.rs`/`tools.rs`) for the `[mcp] allow_reindex` gate
-//! (spec "reindex Gated Off by Default"): `codekurve_reindex` is absent from
-//! `tools/list` by default, appears when the config flag is set, and a call
-//! while disabled fails as an unknown tool.
+//! Spawned-process integration tests, in the same harness style as
+//! `handshake.rs`/`tools.rs`, for the `[mcp] allow_reindex` gate:
+//! `codekurve_reindex` is absent from `tools/list` by default, appears when the
+//! config flag is set, and a call while disabled fails as an unknown tool.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -33,7 +32,7 @@ fn seed_project(root: &Path) {
 /// Flips `[mcp] allow_reindex = true` in the project's already-written
 /// `.codekurve/config.toml` (`init` always writes the default, `allow_reindex
 /// = false`, first) — same round-trip `codekurve_core::config::Config`
-/// already guarantees additively (task 4.5).
+/// already guarantees additively.
 fn enable_reindex(root: &Path) {
     let config_path = root
         .join(codekurve_core::config::CONFIG_DIR)
@@ -148,7 +147,7 @@ fn tool_names(tools_list: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
-/// Task 6.7 (scenario "reindex absent by default"): no `[mcp]` config —
+/// No `[mcp]` config —
 /// `codekurve_reindex` doesn't appear in `tools/list`.
 #[test]
 fn reindex_tool_absent_by_default() {
@@ -162,7 +161,7 @@ fn reindex_tool_absent_by_default() {
     session.finish();
 }
 
-/// Task 6.7 (scenario "reindex enabled via config"): `allow_reindex = true`
+/// `allow_reindex = true`
 /// — the tool appears in the list and a call triggers a real index run.
 #[test]
 fn reindex_tool_appears_and_runs_when_enabled() {
@@ -205,10 +204,9 @@ fn reindex_tool_appears_and_runs_when_enabled() {
     session.finish();
 }
 
-/// Task 6.7 (spec "calling `reindex` while disabled MUST fail as an unknown
-/// tool"): calling the tool name directly while the gate is off is a
-/// JSON-RPC method-not-found error, not a silent success or a distinct
-/// "forbidden" shape.
+/// Calling the tool name directly while the gate is off is a JSON-RPC
+/// method-not-found error, not a silent success or a distinct "forbidden"
+/// shape, so it fails as an unknown tool.
 #[test]
 fn calling_reindex_while_disabled_fails_as_unknown_tool() {
     let tmp = tempfile::tempdir().unwrap();
