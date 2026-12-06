@@ -2,13 +2,15 @@
 //! framework edges, with the confidence rules that bound how many candidates
 //! may be emitted.
 
-use codekurve_core::{Confidence, RelationshipKind, SymbolKind};
+use codekurve_core::{Confidence, Provenance, RelationshipKind, SymbolKind};
 
 use super::dispatch::{Output, Scope};
 use super::edges::{bind_each, global, push_edge, unresolved_ref};
 use super::table::ProjectSymbol;
 use crate::ir::ExtractedRelationship;
-use crate::languages::{analyzer_for, kind_matches, narrow_to_receiver, same_resolution_domain};
+use crate::languages::{
+    analyzer_for, kind_matches, match_receiver, same_resolution_domain, ReceiverMatch,
+};
 
 /// A by-name hit with more candidates than this is noise, not information. On
 /// a real C# API, `x.Name` fanned out to 450 same-named properties and made
@@ -23,11 +25,13 @@ pub(super) fn resolve_by_name(
     text: &str,
     out: &mut Output<'_>,
 ) {
-    let matches = narrow_to_receiver(
-        same_domain_candidates(scope, rel.kind, text),
-        rel.receiver_type.as_deref(),
-        |c| c.qualified_name.as_str(),
-    );
+    let candidates = same_domain_candidates(scope, rel.kind, text);
+    let (matches, guessed) = match match_receiver(candidates, rel.receiver_type.as_deref(), |c| {
+        c.qualified_name.as_str()
+    }) {
+        ReceiverMatch::Unknown(all) | ReceiverMatch::OnReceiver(all) => (all, false),
+        ReceiverMatch::Elsewhere(all) => (all, true),
+    };
     match matches.as_slice() {
         [] => out.record_unresolved(unresolved_ref(rel, text, "no matching symbol in project")),
         many if many.len() > MAX_AMBIGUOUS_CANDIDATES => {
@@ -35,6 +39,26 @@ pub(super) fn resolve_by_name(
                 unresolved_ref(rel, text, &format!("ambiguous: {} candidates", many.len()));
             reference.candidate_count = many.len();
             out.record_unresolved(reference);
+        }
+        // The receiver's type declares no such method, so a same-named one
+        // elsewhere is a guess even when it is the only candidate.
+        many if guessed => {
+            let reason = rel
+                .receiver_type
+                .as_deref()
+                .map(|t| format!("receiver type {t} declares no {text}"));
+            for candidate in many {
+                push_edge(
+                    out,
+                    rel,
+                    global(&candidate.file, &candidate.qualified_name),
+                    rel.kind,
+                    reason.clone(),
+                    Provenance::Heuristic,
+                    Confidence::Low,
+                );
+                out.report.resolved += 1;
+            }
         }
         many => bind_each(out, many, |out, candidate, provenance, confidence| {
             push_edge(

@@ -221,23 +221,33 @@ pub(crate) fn resolve_pending(
     }
 }
 
-/// The candidates declared on `receiver_type`, when there are any; otherwise
-/// all of them. A known receiver type picks `B.Run` out of every `Run` in the
-/// project, and an unknown or unmatched one (an inherited method, a type
-/// outside the project) leaves the by-name candidates as they were.
-pub(crate) fn narrow_to_receiver<'a, T>(
+/// How a call's candidates relate to its receiver type.
+pub(crate) enum ReceiverMatch<'a, T> {
+    /// No receiver type known: every candidate, as before.
+    Unknown(Vec<&'a T>),
+    /// The candidates declared on the receiver type.
+    OnReceiver(Vec<&'a T>),
+    /// The receiver type is known but declares none of them (an inherited
+    /// method, a type outside the project): the by-name candidates, which
+    /// are guesses whatever their number.
+    Elsewhere(Vec<&'a T>),
+}
+
+/// Splits `candidates` by `receiver_type`. A known receiver type picks
+/// `B.Run` out of every `Run` in the project.
+pub(crate) fn match_receiver<'a, T>(
     candidates: Vec<&'a T>,
     receiver_type: Option<&str>,
     qualified_name: impl Fn(&T) -> &str,
-) -> Vec<&'a T> {
+) -> ReceiverMatch<'a, T> {
     let Some(receiver) = receiver_type else {
-        return candidates;
+        return ReceiverMatch::Unknown(candidates);
     };
     let on_receiver = on_type(candidates.clone(), receiver, &qualified_name);
     if on_receiver.is_empty() {
-        candidates
+        ReceiverMatch::Elsewhere(candidates)
     } else {
-        on_receiver
+        ReceiverMatch::OnReceiver(on_receiver)
     }
 }
 
