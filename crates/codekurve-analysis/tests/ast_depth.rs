@@ -1,4 +1,4 @@
-//! SEC-7: pathologically nested sources must index without overflowing the
+//! pathologically nested sources must index without overflowing the
 //! stack. Each case runs on a thread with an explicit 2 MB stack (the default
 //! test-thread size) so a recursion overflow aborts the test binary. Past
 //! `MAX_SYNTAX_DEPTH` the file is skipped with a diagnostic instead of walked.

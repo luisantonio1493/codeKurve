@@ -63,7 +63,7 @@ fn file_just_under_the_limit_is_analyzed_on_the_analysis_stack() {
         (LanguageId::CSharp, nested_cs(depth)),
     ] {
         let analysis =
-            on_analysis_stack(|| extract::analyze(&source, language, "deep_ok").unwrap());
+            on_analysis_stack(|| extract::analyze(&source, language, "deep_ok").unwrap()).unwrap();
         assert!(!analysis.skipped_too_deep(), "{language:?}");
         assert!(!analysis.symbols.is_empty(), "{language:?}");
     }
@@ -85,5 +85,5 @@ fn ordinary_file_is_not_flagged() {
 #[test]
 #[should_panic(expected = "boom")]
 fn on_analysis_stack_propagates_panics() {
-    on_analysis_stack(|| panic!("boom"));
+    on_analysis_stack(|| panic!("boom")).unwrap();
 }

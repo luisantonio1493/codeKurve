@@ -1,6 +1,6 @@
 //! File discovery. Walks a project root, honoring ignore rules, and yields the
-//! source files eligible for indexing. See CODEKURVE_MASTER_PLAN.md §15
-//! (discovery) and §15.1 (file rules).
+//! source files eligible for indexing. See
+//! (discovery) and (file rules).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -14,12 +14,12 @@ use ignore::WalkBuilder;
 pub struct DiscoveredFile {
     /// Absolute path on disk.
     pub absolute_path: PathBuf,
-    /// Path relative to the project root, always using `/` separators (§15.1).
+    /// Path relative to the project root, always using `/` separators.
     pub relative_path: String,
     pub language: LanguageId,
 }
 
-/// Discovery inputs derived from config (§14).
+/// Discovery inputs derived from config.
 #[derive(Debug, Clone)]
 pub struct DiscoveryOptions {
     pub respect_gitignore: bool,
@@ -27,12 +27,11 @@ pub struct DiscoveryOptions {
     pub include_hidden: bool,
     pub follow_symlinks: bool,
     pub max_file_size_bytes: u64,
-    /// Hard cap on discovered file count; `0` disables the check (Phase 6,
-    /// design "max_total_files enforcement point").
+    /// Hard cap on discovered file count; `0` disables the check.
     pub max_total_files: usize,
     /// `[ignore] patterns`: gitignore-style globs, matched against the path
     /// relative to `root`, whose matches are never indexed — applied on top
-    /// of (not instead of) `.gitignore` (§15.1, §29.3).
+    /// of (not instead of) `.gitignore`.
     pub exclude_patterns: Vec<String>,
     /// Languages to include. Empty means "all supported".
     pub languages: Vec<LanguageId>,
@@ -100,7 +99,7 @@ pub fn discover(
 /// discovered count exceeds `options.max_total_files` (`0` = unlimited) —
 /// mid-walk short-circuit, not a post-walk count check, so an oversized
 /// project never finishes an expensive full walk just to be rejected
-/// (design "max_total_files enforcement point").
+///.
 pub fn discover_report(
     root: &Path,
     options: &DiscoveryOptions,
@@ -135,7 +134,7 @@ fn walk(
         .git_exclude(options.respect_gitignore)
         .git_global(options.respect_global_gitignore)
         .parents(options.respect_gitignore)
-        // Honor `.gitignore` even when the root is not a git repository (§15.1).
+        // Honor `.gitignore` even when the root is not a git repository.
         .require_git(false)
         .follow_links(options.follow_symlinks)
         .max_filesize(Some(options.max_file_size_bytes))
@@ -173,9 +172,9 @@ fn walk(
                 continue;
             }
         };
-        // ponytail: extension filter is enough for TS/JS/C# (`LanguageId::
-        // from_extension` covers `.cs` since Phase 5); explicit binary
-        // sniffing (§15.2) lands when non-text extensions matter.
+        // extension filter is enough for TS/JS/C# (`LanguageId::
+        // from_extension` covers `.cs`); explicit binary
+        // sniffing is not done, so non-text files rely on the extension filter.
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
@@ -357,7 +356,7 @@ mod tests {
         assert_eq!(found[0].language, LanguageId::TypeScript);
     }
 
-    /// Phase 6: exactly `max_total_files` discovered files is accepted, not
+    /// Exactly `max_total_files` discovered files is accepted, not
     /// rejected — the limit is inclusive.
     #[test]
     fn at_limit_is_accepted() {
@@ -374,8 +373,8 @@ mod tests {
         assert_eq!(found.len(), 3);
     }
 
-    /// Phase 6 (design "max_total_files enforcement point"): the moment
-    /// discovery finds one file more than the configured cap, it hard-fails
+    /// The moment discovery finds one file more than the configured cap, it
+    /// hard-fails
     /// with `Error::TooManyFiles` instead of returning a truncated list.
     #[test]
     fn over_limit_errors() {
@@ -552,7 +551,7 @@ mod tests {
             .collect()
     }
 
-    /// PERF-3: a restricted walk never reads siblings of what it was asked
+    /// a restricted walk never reads siblings of what it was asked
     /// for, so a cap the whole project exceeds is not hit by one file.
     #[test]
     fn restricted_walk_lists_only_the_named_file() {
@@ -573,7 +572,7 @@ mod tests {
         assert_eq!(listed(&report), vec!["src/a.ts"]);
     }
 
-    /// PERF-3: a named directory yields its whole subtree, and only that.
+    /// a named directory yields its whole subtree, and only that.
     #[test]
     fn restricted_walk_lists_a_named_directory_subtree_only() {
         let tmp = tempfile::tempdir().unwrap();
@@ -590,7 +589,7 @@ mod tests {
         assert_eq!(listed(&report), vec!["src/a.ts", "src/nested/n.ts"]);
     }
 
-    /// PERF-3 guard: a named file inside a gitignored directory is not listed,
+    /// guard: a named file inside a gitignored directory is not listed,
     /// exactly as the full walk would not list it.
     #[test]
     fn restricted_walk_keeps_ignore_rules_for_named_paths() {

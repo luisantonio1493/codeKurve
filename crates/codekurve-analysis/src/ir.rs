@@ -1,6 +1,5 @@
 //! Per-file intermediate representation produced by `extract::analyze`,
-//! consumed by whole-project resolution before it is persisted (design
-//! §Interfaces, plan §18, §22).
+//! consumed by whole-project resolution before it is persisted.
 
 use codekurve_core::{
     Confidence, FrameworkRole, LanguageId, Provenance, RelationshipKind, SourceSpan, SymbolKind,
@@ -11,7 +10,7 @@ use codekurve_core::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileAnalysis {
     pub file: String,
-    /// The language this file was parsed as (design "Resolution Changes" —
+    /// The language this file was parsed as —
     /// feeds `resolve.rs`'s per-language `kind_matches` dispatch).
     pub language: LanguageId,
     pub symbols: Vec<ExtractedSymbol>,
@@ -50,9 +49,9 @@ pub struct ExtractedSymbol {
     /// Whitespace-normalized `type_parameters`/`parameters`/`return_type`
     /// declaration text, `\x1f`-joined; empty for kinds with no call
     /// signature (class/interface). Feeds `symbol_key`'s 5th tuple element
-    /// (design "symbol_key and signature_fingerprint").
+    ///.
     pub signature_fingerprint: String,
-    /// Language-neutral access modifier (design "Visibility"). Every
+    /// Language-neutral access modifier. Every
     /// existing TypeScript construction site sets `Visibility::Default`.
     pub visibility: Visibility,
     /// C# `partial` declaration. `false` for every TypeScript symbol.
@@ -62,8 +61,8 @@ pub struct ExtractedSymbol {
     /// Disambiguates multiple `partial` fragments of the same type in one
     /// file for `symbol_key`. `None` for every TypeScript symbol.
     pub partial_ordinal: Option<u32>,
-    /// Phase 7: framework-level role tags, set by `frameworks::recognize`
-    /// after `analyzer.analyze()` returns (design "Data Flow"). Every
+    /// Framework-level role tags, set by `frameworks::recognize`
+    /// after `analyzer.analyze()` returns. Every
     /// per-language analyzer construction site sets this to `vec![]`.
     pub roles: Vec<FrameworkRole>,
 }
@@ -98,7 +97,7 @@ pub enum EdgeTarget {
 }
 
 /// A reference/import with zero resolution candidates or insufficient
-/// context (spec "Unresolved Reference Handling", §18.3). Never dropped
+/// context. Never dropped
 /// silently.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnresolvedReference {

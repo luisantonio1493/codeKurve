@@ -1,6 +1,6 @@
-//! PR7 (tasks.md 7.5): end-to-end extract + resolve over both
+//! end-to-end extract + resolve over both
 //! `fixtures/dotnet/` variants (controller + minimal-API) — proving the
-//! minimal-API path matches the controller-based case's shape (task 7.3),
+//! minimal-API path matches the controller-based case's shape,
 //! per-`RelationshipKind` framework edge counts, and role tags.
 
 use std::collections::HashMap;
@@ -54,7 +54,7 @@ fn assert_registered_as_target(analyses: &[FileAnalysis], simple_name: &str) {
 
 /// A bare feature registration (`AddOpenApi()`) names a framework feature,
 /// never a project symbol — the Category C shape is recognized, but by
-/// design it survives resolution as an `UnresolvedReference`, not an edge.
+/// it survives resolution as an `UnresolvedReference`, not an edge.
 fn assert_unresolved_registration(analyses: &[FileAnalysis], feature: &str) {
     let found = analyses.iter().any(|a| {
         a.unresolved.iter().any(|u| {
@@ -91,7 +91,7 @@ fn controller_variant_produces_expected_framework_edge_counts_and_roles() {
     let counts = kind_counts(&analyses);
 
     // [HttpGet] on GetById -> one HandlesRoute (External route-template
-    // target, terminal per D2/task 5.2).
+    // target, terminal per /).
     assert_eq!(
         counts.get(&RelationshipKind::HandlesRoute).copied(),
         Some(1)
@@ -157,7 +157,7 @@ fn minimal_api_variant_matches_the_controller_variants_shape() {
     );
 }
 
-/// Task 7.6: no framework edge is ever `extracted`/`resolved`, across both
+/// no framework edge is ever `extracted`/`resolved`, across both
 /// fixture variants in full.
 #[test]
 fn no_dotnet_framework_edge_is_ever_extracted_or_resolved() {
@@ -186,8 +186,8 @@ fn no_dotnet_framework_edge_is_ever_extracted_or_resolved() {
     }
 }
 
-/// Task 7.7: a plain TS + plain C# project produces zero framework edges
-/// and zero roles (reuse `fixtures/mixed/` from phase 5).
+/// a plain TS + plain C# project produces zero framework edges
+/// and zero roles.
 #[test]
 fn mixed_fixture_produces_zero_framework_edges_and_roles() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/mixed/src");

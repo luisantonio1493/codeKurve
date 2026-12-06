@@ -1,4 +1,4 @@
-//! PR7 (tasks.md 7.4): end-to-end extract + resolve over `fixtures/angular/`
+//! end-to-end extract + resolve over `fixtures/angular/`
 //! — the route -> component -> injected-service chain (proposal Success
 //! Criteria, framework-awareness "An End-to-End Route-to-Data-Layer Path Is
 //! Traversable"). Asserts exact per-`RelationshipKind` framework edge counts
@@ -123,7 +123,7 @@ fn angular_fixture_component_to_service_injects_edge_resolves() {
     );
 }
 
-/// Task 7.6: no framework edge is ever `extracted`/`resolved` — D5's
+/// no framework edge is ever `extracted`/`resolved` —
 /// provenance floor holds even when the edge fully resolves to a real
 /// symbol (as several of this fixture's edges do).
 #[test]

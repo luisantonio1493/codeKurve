@@ -160,7 +160,7 @@ mod tests {
     /// `SymbolTable::build`'s direct-declaration-export fallback: a plain
     /// `export function x() {}` (no `Exports` edge from extract.rs) is
     /// still importable by name, and registered in `by_name` too (project-
-    /// wide by-name lookup, PR4a-2).
+    /// wide by-name lookup, ).
     #[test]
     fn symbol_table_registers_direct_declaration_exports() {
         let files = vec![analyzed("src/utils.ts", "export function helper() {}\n")];

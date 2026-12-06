@@ -107,7 +107,7 @@ fn apply_alias(specifier: &str, aliases: &TsconfigAliases) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// §20.2 relative-path resolution, exercised through `resolve_module`
+    /// relative-path resolution, exercised through `resolve_module`
     /// directly: implicit extension, then `index.*` directory resolution.
     #[test]
     fn relative_import_resolves_implicit_extension_and_index() {
@@ -124,8 +124,7 @@ mod tests {
         assert!(matches!(ui, ModuleResolution::Project(p) if p == "src/ui/index.ts"));
     }
 
-    /// A relative specifier that matches no project file (spec
-    /// scenario-adjacent to "Zero-candidate import").
+    /// A relative specifier that matches no project file.
     #[test]
     fn relative_import_to_missing_file_is_unresolved() {
         let known: HashSet<String> = ["src/app.ts".to_string()].into_iter().collect();
@@ -152,8 +151,8 @@ mod tests {
         assert!(matches!(result, ModuleResolution::Project(p) if p == "src/utils.ts"));
     }
 
-    /// A bare package specifier resolves to an external node (spec
-    /// "External package import"), never a project/unresolved outcome.
+    /// A bare package specifier resolves to an external node, never a
+    /// project or unresolved outcome.
     #[test]
     fn bare_specifier_resolves_external() {
         let known: HashSet<String> = ["src/main.ts".to_string()].into_iter().collect();
@@ -161,7 +160,7 @@ mod tests {
         assert!(matches!(result, ModuleResolution::External(pkg) if pkg == "zod"));
     }
 
-    /// IDX-2: overlapping alias patterns resolve by longest prefix, never by
+    /// overlapping alias patterns resolve by longest prefix, never by
     /// `HashMap` iteration order.
     #[test]
     fn overlapping_aliases_resolve_by_longest_prefix() {

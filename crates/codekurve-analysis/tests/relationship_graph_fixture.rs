@@ -1,17 +1,14 @@
-//! Acceptance gate for PR4b (tasks.md 4b.5, design §34.2-34.3): runs
+//! Acceptance gate for runs
 //! `extract::analyze` + `resolve::resolve` over a small multi-file TS
 //! project fixture and asserts the resolved graph — relationship counts by
 //! kind, one specific cross-file edge, and that an intentionally-unresolved
-//! reference is recorded rather than dropped (§18.3).
+//! reference is recorded rather than dropped.
 //!
 //! `base.ts` declares `IFoo` as a real interface, so `app.ts`'s
-//! `implements IFoo` resolves to a `Resolved`-provenance edge, matching spec
-//! scenario "Class extends and implements" (fixed post-verify remediation —
-//! previously this fixture asserted the opposite, that `Implements` never
-//! resolves, contradicting that scenario). `app.ts::build`'s `: Base` return
+//! `implements IFoo` resolves to a `Resolved`-provenance edge. `app.ts::build`'s `: Base` return
 //! type annotation also exercises the `References` kind, resolving
 //! cross-file to `base.ts::Base`. The only remaining unresolved reference is
-//! `./nonexistent` (spec "Zero-candidate import").
+//! `./nonexistent`.
 
 use std::collections::HashMap;
 use std::fs;
@@ -53,10 +50,9 @@ fn multi_file_project_resolves_across_files() {
     assert_eq!(counts.get(&RelationshipKind::Constructs), Some(&1));
     assert_eq!(counts.get(&RelationshipKind::Imports), Some(&2));
     // `implements IFoo` now resolves — `base.ts` declares a real `IFoo`
-    // interface (spec "Class extends and implements", in-project case).
+    // interface.
     assert_eq!(counts.get(&RelationshipKind::Implements), Some(&1));
-    // `build(): Base` return type annotation (spec "Relationship Kind
-    // Extraction" — `references` is a MUST-extracted kind).
+    // `build(): Base` return type annotation: `references` is always extracted.
     assert_eq!(counts.get(&RelationshipKind::References), Some(&1));
 
     let app = analyses.iter().find(|a| a.file == "app.ts").unwrap();
@@ -111,7 +107,7 @@ fn multi_file_project_resolves_across_files() {
     assert_eq!(cross_file_call.provenance, Provenance::Resolved);
     assert_eq!(cross_file_call.confidence, Confidence::High);
 
-    // Unresolved references are recorded, never dropped (§18.3): now only
+    // Unresolved references are recorded, never dropped: now only
     // the `./nonexistent` import — `implements IFoo` resolves above.
     let unresolved: Vec<_> = analyses.iter().flat_map(|a| a.unresolved.iter()).collect();
     assert_eq!(unresolved.len(), 1);

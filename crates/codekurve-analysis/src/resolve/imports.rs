@@ -26,13 +26,9 @@ pub(super) fn resolve_import(
             specifier,
             "module not found in project",
         )),
-        ModuleResolution::Project(target_file) => resolve_binding(
-            scope,
-            rel,
-            &target_file,
-            rel.reason.as_deref(),
-            out,
-        ),
+        ModuleResolution::Project(target_file) => {
+            resolve_binding(scope, rel, &target_file, rel.reason.as_deref(), out)
+        }
     }
 }
 
@@ -77,7 +73,12 @@ fn resolve_binding(
             );
             out.report.resolved += 1;
         }
-        Some(name) => match scope.table.exports.get(target_file).and_then(|m| m.get(name)) {
+        Some(name) => match scope
+            .table
+            .exports
+            .get(target_file)
+            .and_then(|m| m.get(name))
+        {
             Some(sym) => {
                 push_edge(
                     out,
@@ -94,11 +95,9 @@ fn resolve_binding(
             // which local export is the module's `export default` target, so
             // no literal `default` key exists to match, and the edge stays
             // unresolved rather than guessed.
-            None => out.record_unresolved(unresolved_ref(
-                rel,
-                name,
-                "not exported by target module",
-            )),
+            None => {
+                out.record_unresolved(unresolved_ref(rel, name, "not exported by target module"))
+            }
         },
     }
 }

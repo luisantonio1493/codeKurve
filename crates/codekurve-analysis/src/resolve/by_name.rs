@@ -138,4 +138,3 @@ fn min_confidence(a: Confidence, b: Confidence) -> Confidence {
         b
     }
 }
-
