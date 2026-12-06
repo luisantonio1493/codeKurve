@@ -296,7 +296,7 @@ mod tests {
     }
 
     fn parse_ts(source: &str) -> Tree {
-        let mut parser = crate::languages::new_parser();
+        let mut parser = tree_sitter::Parser::new();
         parser
             .set_language(&tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into())
             .unwrap();

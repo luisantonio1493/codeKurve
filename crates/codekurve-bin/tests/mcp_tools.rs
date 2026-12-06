@@ -57,7 +57,7 @@ struct McpSession {
 
 impl McpSession {
     fn start(root: &Path) -> Self {
-        let bin = assert_cmd::cargo::cargo_bin("codekurve");
+        let bin = env!("CARGO_BIN_EXE_codekurve");
         let mut child = Command::new(bin)
             .arg("mcp")
             .arg("--root")

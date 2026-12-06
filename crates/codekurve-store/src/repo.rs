@@ -1371,13 +1371,16 @@ pub fn search(
         "{{name qualified_name}}: \"{}\"*",
         query.replace('"', "\"\"")
     );
+    // `+s.project_id` keeps the planner from walking every project symbol by
+    // `(project_id, name)` to satisfy the ORDER BY: the FTS hits are always
+    // the smaller set, so the plan must start from them.
     let mut stmt = conn.prepare_cached(
         "SELECT s.id, s.name, s.qualified_name, s.kind, s.language, f.relative_path,
                 s.start_byte, s.end_byte, s.start_line, s.start_column, s.end_line, s.end_column,
                 s.visibility, s.is_partial, s.is_record, s.roles
          FROM symbols s
          JOIN files f ON f.id = s.file_id
-         WHERE s.project_id = ?2
+         WHERE +s.project_id = ?2
            AND s.id IN (SELECT symbol_id FROM symbols_fts WHERE symbols_fts MATCH ?1)
          ORDER BY LOWER(s.name) = LOWER(?4) DESC,
                   SUBSTR(LOWER(s.name), 1, LENGTH(?4)) = LOWER(?4) DESC,
@@ -4211,12 +4214,11 @@ mod tests {
             .join("\n")
     }
 
-    /// Without statistics SQLite takes `(project_id, kind)` for a
-    /// by-target relationship lookup (every edge of that kind in the project)
-    /// and walks every project symbol for FTS search; with them it seeks by
-    /// target / by FTS hit. The queries mirror `query_relationships` and
-    /// `search` (the `ORDER BY s.name` is what lures the unanalyzed planner
-    /// onto `(project_id, name)`).
+    /// Without statistics SQLite takes `(project_id, kind)` for a by-target
+    /// relationship lookup (every edge of that kind in the project); with
+    /// them it seeks by target. The FTS search drives from the FTS hits with
+    /// or without statistics. Both queries mirror `query_relationships` and
+    /// `search`.
     #[test]
     fn planner_stats_make_lookups_use_selective_indexes() {
         let (conn, pid) = seed_call_chain();
@@ -4226,13 +4228,17 @@ mod tests {
         );
         let search_sql = format!(
             "SELECT s.id FROM symbols s JOIN files f ON f.id = s.file_id
-             WHERE s.project_id = '{pid}'
+             WHERE +s.project_id = '{pid}'
                AND s.id IN (SELECT symbol_id FROM symbols_fts WHERE symbols_fts MATCH '\"f7\"')
              ORDER BY s.name LIMIT 50"
         );
+        let search_seeks_by_id = |conn: &Connection| {
+            let plan = query_plan(conn, &search_sql);
+            assert!(plan.contains("sqlite_autoindex_symbols_1 (id=?)"), "{plan}");
+        };
 
         assert!(query_plan(&conn, &callers_sql).contains("idx_relationships_project_kind"));
-        assert!(query_plan(&conn, &search_sql).contains("idx_symbols_project_name"));
+        search_seeks_by_id(&conn);
 
         db::refresh_planner_stats(&conn).unwrap();
 
@@ -4241,11 +4247,7 @@ mod tests {
             callers_plan.contains("idx_relationships_target_kind"),
             "{callers_plan}"
         );
-        let search_plan = query_plan(&conn, &search_sql);
-        assert!(
-            search_plan.contains("sqlite_autoindex_symbols_1 (id=?)"),
-            "{search_plan}"
-        );
+        search_seeks_by_id(&conn);
 
         // Second call takes the `PRAGMA optimize` branch and keeps the plan.
         db::refresh_planner_stats(&conn).unwrap();

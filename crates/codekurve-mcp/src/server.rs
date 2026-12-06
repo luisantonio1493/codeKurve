@@ -9,8 +9,8 @@ use codekurve::query::Session;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::model::{
-    CallToolRequestMethod, CallToolRequestParams, CallToolResult, ListToolsResult,
-    PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerInfo,
+    CallToolRequestMethod, CallToolRequestParams, CallToolResponse, CallToolResult,
+    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::{tool_handler, ErrorData as McpError, RoleServer, ServerHandler};
@@ -143,11 +143,7 @@ impl ServerHandler for CodeKurve {
         if !self.allow_reindex {
             tools.retain(|tool| tool.name != REINDEX_TOOL_NAME);
         }
-        Ok(ListToolsResult {
-            tools,
-            meta: None,
-            next_cursor: None,
-        })
+        Ok(ListToolsResult::with_all_items(tools))
     }
 
     /// Overrides `#[tool_handler]`'s generated `call_tool` (task 6.4): a
@@ -159,7 +155,7 @@ impl ServerHandler for CodeKurve {
         &self,
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
+    ) -> Result<CallToolResponse, McpError> {
         if request.name == REINDEX_TOOL_NAME && !self.allow_reindex {
             return Err(McpError::method_not_found::<CallToolRequestMethod>());
         }
@@ -168,8 +164,8 @@ impl ServerHandler for CodeKurve {
         self.router.call(tcc).await
     }
 
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_protocol_version(ProtocolVersion::V_2024_11_05)
             .with_instructions(
                 "CodeKurve exposes the project's code graph over MCP. Query before broad \

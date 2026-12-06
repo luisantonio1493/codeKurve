@@ -62,19 +62,27 @@ pub(crate) fn too_deep(language: LanguageId, relative_path: &str) -> FileAnalysi
     }
 }
 
-/// Parse budget for one file (SEC-7). A parse that exceeds it yields no tree,
-/// which callers already treat as a failed parse.
-const PARSE_TIMEOUT_MICROS: u64 = 5_000_000;
+/// Parse budget for one file. A parse that exceeds it yields no tree, which
+/// callers treat as a failed parse.
+const PARSE_BUDGET: Duration = Duration::from_secs(5);
 
-/// Fresh tree-sitter parser with the shared parse timeout applied. Every
-/// parser in the analysis pipeline is created here so none can run unbounded.
-/// `set_timeout_micros` is deprecated upstream in favor of a progress
-/// callback; the simple budget is kept because it is the one-line equivalent.
-#[allow(deprecated)]
-pub(crate) fn new_parser() -> tree_sitter::Parser {
-    let mut parser = tree_sitter::Parser::new();
-    parser.set_timeout_micros(PARSE_TIMEOUT_MICROS);
-    parser
+/// Parses `source` with `parser`, giving up once [`PARSE_BUDGET`] elapses so
+/// no pathological input can stall the pipeline.
+pub(crate) fn parse_bounded(parser: &mut Parser, source: &str) -> Option<Tree> {
+    let deadline = Instant::now() + PARSE_BUDGET;
+    let mut over_budget = |_: &ParseState| {
+        if Instant::now() >= deadline {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    };
+    let bytes = source.as_bytes();
+    parser.parse_with_options(
+        &mut |offset, _| bytes.get(offset..).unwrap_or_default(),
+        None,
+        Some(ParseOptions::new().progress_callback(&mut over_budget)),
+    )
 }
 
 // Test-only count of every tree-sitter parse the pipeline runs (PERF-4).
@@ -120,7 +128,7 @@ pub(crate) fn parse_tree(language: LanguageId, relative_path: &str, source: &str
     slot.with(|cell: &RefCell<Option<Parser>>| -> Result<Tree> {
         let mut parser = cell.borrow_mut();
         if parser.is_none() {
-            let mut fresh = new_parser();
+            let mut fresh = Parser::new();
             fresh
                 .set_language(&grammar)
                 .map_err(|e| Error::Parse(e.to_string()))?;
@@ -129,17 +137,18 @@ pub(crate) fn parse_tree(language: LanguageId, relative_path: &str, source: &str
         let active = parser
             .as_mut()
             .ok_or_else(|| Error::Parse("parser unavailable".to_string()))?;
-        active
-            .parse(source, None)
+        parse_bounded(active, source)
             .ok_or_else(|| Error::Parse("parser returned no tree".to_string()))
     })
 }
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ops::ControlFlow;
 use std::thread::LocalKey;
+use std::time::{Duration, Instant};
 
-use tree_sitter::{Parser, Tree};
+use tree_sitter::{ParseOptions, ParseState, Parser, Tree};
 
 use codekurve_core::error::{Error, Result};
 use codekurve_core::{

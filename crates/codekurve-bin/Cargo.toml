@@ -13,15 +13,15 @@ name = "codekurve"
 path = "src/main.rs"
 
 [dependencies]
-codekurve = { path = "../codekurve" }
-codekurve-core = { path = "../codekurve-core" }
-codekurve-mcp = { path = "../codekurve-mcp" }
-codekurve-tui = { path = "../codekurve-tui" }
+codekurve.workspace = true
+codekurve-core.workspace = true
+codekurve-mcp.workspace = true
+codekurve-tui.workspace = true
 
 [dev-dependencies]
-assert_cmd = "2"
-predicates = "3"
-tempfile = "3"
-rusqlite = { version = "0.32", features = ["bundled"] }
-serde_json = "1"
-codekurve-store = { path = "../codekurve-store" }
+assert_cmd.workspace = true
+predicates.workspace = true
+tempfile.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+codekurve-store.workspace = true

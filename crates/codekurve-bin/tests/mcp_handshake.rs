@@ -1,7 +1,6 @@
-//! Spawned-process integration test (task 4.10, design "stdout Discipline"
-//! layer 2): a real MCP handshake over stdio against the `codekurve` binary,
-//! asserting every stdout line is valid JSON-RPC — under both a clean env
-//! and a deliberately noisy `RUST_LOG=trace` one.
+//! Spawned-process test: a real MCP handshake over stdio against the
+//! `codekurve` binary, asserting every stdout line is valid JSON-RPC under
+//! both a clean env and a noisy `RUST_LOG=trace` one.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
@@ -10,8 +9,7 @@ use std::process::{Command, Stdio};
 /// newline-delimited); returns the raw lines the server wrote to stdout so
 /// the caller can both parse responses and assert protocol purity.
 fn run_handshake(root: &std::path::Path, extra_env: &[(&str, &str)]) -> Vec<String> {
-    let bin = assert_cmd::cargo::cargo_bin("codekurve");
-    let mut cmd = Command::new(bin);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_codekurve"));
     cmd.arg("mcp")
         .arg("--root")
         .arg(root)
