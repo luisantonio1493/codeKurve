@@ -98,8 +98,8 @@ pub(crate) fn snapshot_of(conn: &Connection) -> Vec<String> {
 
 /// Index `before` (plus filler so edits stay under the full-reindex
 /// threshold), apply the transition to `after` incrementally, and compare
-/// with a clean index of `after`. The plan's acceptance criterion:
-/// "incremental results equal a clean rebuild".
+/// with a clean index of `after`: incremental results must equal a clean
+/// rebuild.
 pub(crate) fn assert_incremental_equals_clean(before: &[(&str, &str)], after: &[(&str, &str)]) {
     let filler = |root: &Path| {
         for i in 0..12 {
