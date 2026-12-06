@@ -27,7 +27,7 @@ Resource limits, as implemented:
   extraction runs on a thread with a 256 MiB stack reservation sized for
   that limit (`codekurve_analysis::extract::on_analysis_stack`).
 - **Parse time**: each tree-sitter parse has a time budget
-  (`PARSE_TIMEOUT_MICROS` in `codekurve-analysis/src/languages/mod.rs`). A parse
+  (`PARSE_BUDGET` in `codekurve-analysis/src/languages/mod.rs`). A parse
   that exceeds it yields no tree and counts as a failed parse.
 - **Graph queries**: every traversal is capped by depth, node, edge and
   time (5 s) budgets and reports truncation.
