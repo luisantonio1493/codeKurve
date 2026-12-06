@@ -111,11 +111,11 @@ pub struct TracePathInput {
 pub struct AnalyzeImpactInput {
     pub symbol_id: Option<String>,
     pub symbol_name: Option<String>,
-    /// Confidence floor: exact|high|medium|low|unresolved. By-name matches are often `low`; leave unset to see them.
+    /// Confidence floor: exact|high|medium|low|unresolved (default medium: by-name guesses, which are `low`, are skipped; pass `low` to follow them).
     pub min_confidence: Option<String>,
     /// Max hops (default 10).
     pub depth: Option<u32>,
-    /// Max reached rows returned (default: all).
+    /// Max reached rows returned (default and cap from `[queries]`).
     pub limit: Option<u32>,
     /// Reached rows to skip before `limit` (default 0). `total` is the full reached count.
     pub offset: Option<u32>,
