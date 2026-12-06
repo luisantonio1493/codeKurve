@@ -62,6 +62,55 @@ pub fn dependents_by_unresolved_target(
     )
 }
 
+/// Files outside `changed_files` with a by-name edge into a symbol named like
+/// one of `names`. A batch that introduces a symbol with one of these names
+/// adds a candidate to every such lookup: a single match can become
+/// ambiguous, an ambiguous set grows or passes the candidate cap. Bounded by
+/// `idx_symbols_project_name` and `idx_relationships_target_kind`.
+pub fn dependents_by_target_name(
+    conn: &Connection,
+    project_id: &str,
+    names: &[String],
+    changed_files: &[String],
+) -> Result<Vec<String>> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut out = strings_in_chunks(
+        conn,
+        project_id,
+        "SELECT DISTINCT f.relative_path
+         FROM symbols t
+         JOIN relationships r ON r.target_symbol_id = t.id AND r.kind NOT IN ('contains', 'imports')
+         JOIN files f ON f.id = r.source_file_id
+         WHERE t.project_id = ? AND t.name",
+        names,
+    )?;
+    retain_unchanged(&mut out, changed_files);
+    Ok(out)
+}
+
+/// Distinct names of every symbol the stored index holds for `relative_paths`:
+/// what those files declared before a batch replaces them.
+pub fn symbol_names_for_files(
+    conn: &Connection,
+    project_id: &str,
+    relative_paths: &[String],
+) -> Result<HashSet<String>> {
+    let file_ids: Vec<String> = relative_paths
+        .iter()
+        .map(|p| file_id(project_id, p))
+        .collect();
+    Ok(strings_in_chunks(
+        conn,
+        project_id,
+        "SELECT DISTINCT name FROM symbols WHERE project_id = ? AND file_id",
+        &file_ids,
+    )?
+    .into_iter()
+    .collect())
+}
+
 /// `(relative_path, name)` of every namespace symbol the stored index holds for
 /// `relative_paths`: what those files declared before a batch replaces them.
 pub fn namespace_declarations_for_files(

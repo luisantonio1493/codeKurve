@@ -32,13 +32,30 @@ pub(super) fn find_dependents(
             .into_iter()
             .collect();
 
-    // Files with an unresolved reference that matches a name the batch just introduced.
-    let new_names: Vec<String> = analyses
+    // Files with an unresolved reference that matches a name the batch declares.
+    let batch_names: HashSet<&str> = analyses
         .iter()
-        .flat_map(|a| a.symbols.iter().map(|s| s.name.clone()))
+        .flat_map(|a| a.symbols.iter().map(|s| s.name.as_str()))
+        .collect();
+    let batch_names_owned: Vec<String> = batch_names.iter().map(|n| n.to_string()).collect();
+    dependents.extend(
+        repo::dependents_by_unresolved_target(conn, project_id, &batch_names_owned)
+            .map_err(|e| e.to_string())?,
+    );
+
+    // Files whose by-name edges target a name the batch introduces: the new
+    // symbol is one more candidate for each of those lookups. Names the batch
+    // files already declared add no candidate and are skipped, so an ordinary
+    // edit does not drag in every caller of a common name.
+    let old_names = repo::symbol_names_for_files(conn, project_id, changed_and_deleted)
+        .map_err(|e| e.to_string())?;
+    let introduced: Vec<String> = batch_names
+        .into_iter()
+        .filter(|name| !old_names.contains(*name))
+        .map(str::to_string)
         .collect();
     dependents.extend(
-        repo::dependents_by_unresolved_target(conn, project_id, &new_names)
+        repo::dependents_by_target_name(conn, project_id, &introduced, changed_and_deleted)
             .map_err(|e| e.to_string())?,
     );
 
@@ -170,5 +187,21 @@ mod tests {
         let outcome = sync(&mut conn, &project, root).unwrap();
 
         assert_eq!(outcome.files_changed, 1, "only the new file is reindexed");
+    }
+
+    /// A new symbol named like an existing by-name call target adds a
+    /// candidate to that call, so the unedited caller is re-resolved.
+    #[test]
+    fn introducing_a_same_named_symbol_re_resolves_by_name_callers() {
+        let a = "class A { public void Run() {} }\n";
+        let caller = "class P { void M(A x) { x.Run(); } }\n";
+        assert_incremental_equals_clean(
+            &[("A.cs", a), ("P.cs", caller), ("C.cs", "class C {}\n")],
+            &[
+                ("A.cs", a),
+                ("P.cs", caller),
+                ("C.cs", "class C { public void Run() {} }\n"),
+            ],
+        );
     }
 }

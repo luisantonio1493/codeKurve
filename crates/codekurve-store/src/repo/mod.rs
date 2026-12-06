@@ -27,8 +27,9 @@ mod unresolved;
 mod write;
 
 pub use dependents::{
-    dependents_by_namespace, dependents_by_target_symbol, dependents_by_unresolved_module,
-    dependents_by_unresolved_target, namespace_declarations_for_files,
+    dependents_by_namespace, dependents_by_target_name, dependents_by_target_symbol,
+    dependents_by_unresolved_module, dependents_by_unresolved_target,
+    namespace_declarations_for_files, symbol_names_for_files,
 };
 pub use files::{file_snapshot, indexed_content_hash, touch_files, StoredFileMeta};
 pub use ids::{config_hash, content_hash, file_id, symbol_id, symbol_key};
