@@ -1,7 +1,4 @@
-//! Project root resolution and initialization. See CODEKURVE_MASTER_PLAN.md
-//! §14.1 (root canonicalization) and §15 (discovery order). Phase 1 implements
-//! explicit-path/cwd init; upward search for existing projects lands with the
-//! `index`/`search` commands.
+//! Project root resolution and initialization.
 
 use std::path::{Path, PathBuf};
 

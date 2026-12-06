@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate a deterministic synthetic TS/C# tree for benchmarking `codekurve index`.
 
-Fixtures are generated at runtime rather than committed (design PR3, D13):
+Fixtures are generated at runtime rather than committed:
 `fixtures/bench/` is gitignored. Each tier is a fixed file count (100/1000/
 10000) with a realistic-ish call/inherit density: every file exports a class
 that extends a class from a "previous" file (chain of inheritance across the

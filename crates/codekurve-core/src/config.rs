@@ -1,13 +1,11 @@
-//! Project configuration (`.codekurve/config.toml`). Schema mirrors
-//! CODEKURVE_MASTER_PLAN.md §14; only the sections the Phase 1 vertical slice
-//! needs are modeled here. Unknown sections are ignored so later phases can
-//! extend the file without breaking older readers.
+//! Project configuration (`.codekurve/config.toml`). Unknown sections are
+//! ignored so the file can grow without breaking older readers.
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 
-/// On-disk config schema version. Bumped when the format changes (§14).
+/// On-disk config schema version. Bumped when the format changes.
 pub const CONFIG_VERSION: u32 = 1;
 
 /// Directory holding CodeKurve state, relative to the project root.
@@ -38,7 +36,7 @@ pub struct Config {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Project {
     pub name: String,
-    /// Project root, relative to the config file's directory (§14).
+    /// Project root, relative to the config file's directory.
     pub root: String,
 }
 
@@ -46,9 +44,8 @@ pub struct Project {
 pub struct Index {
     pub languages: Vec<String>,
     pub max_file_size_bytes: u64,
-    /// Additive field (Phase 6): older configs that name `[index]` but
-    /// predate this key still parse, via this field-level default rather
-    /// than requiring the whole section to be absent.
+    /// Configs that name `[index]` without this key still parse, via this
+    /// field-level default rather than requiring the whole section.
     #[serde(default = "default_max_total_files")]
     pub max_total_files: usize,
     pub follow_symlinks: bool,
@@ -58,8 +55,7 @@ pub struct Index {
     pub watch: IndexWatch,
 }
 
-/// `codekurve watch` debounce/fallback tuning (Phase 3 design "Debounce" +
-/// "Oversized Batch Falls Back to Full Reindex").
+/// `codekurve watch` debounce and full-reindex fallback tuning.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndexWatch {
     /// Sliding quiet-window: flush once no new event arrives for this long.
@@ -91,9 +87,8 @@ pub struct Queries {
     pub max_snippet_bytes: u32,
 }
 
-/// `[mcp]` config (design "Config"): additive, same `#[serde(default)]`
-/// pattern as `[index.watch]` — older config files without this section
-/// parse unchanged.
+/// `[mcp]` config. Same `#[serde(default)]` pattern as `[index.watch]`:
+/// config files without this section parse unchanged.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mcp {
     #[serde(default)]
@@ -272,9 +267,8 @@ mod tests {
         assert_eq!(parsed.index.max_total_files, 50_000);
     }
 
-    /// Spec scenario "Existing config files parse unchanged": a config file
-    /// that omits `[index]` entirely still parses with the built-in
-    /// `max_total_files` default, via `Config.index`'s section-level
+    /// A config file that omits `[index]` entirely still parses with the
+    /// built-in `max_total_files` default, via `Config.index`'s section-level
     /// `#[serde(default)]`.
     #[test]
     fn config_omitting_index_section_uses_default_max_total_files() {
@@ -283,11 +277,9 @@ mod tests {
         assert_eq!(parsed.index.max_total_files, 50_000);
     }
 
-    /// `max_total_files` is additive (Phase 6): a config file that *names*
-    /// `[index]` — because it predates this field, or only overrides other
-    /// `Index` fields — but omits `max_total_files` still parses, via the
-    /// field's own `#[serde(default = "default_max_total_files")]`, not
-    /// just the whole-section default above.
+    /// A config file that names `[index]` but omits `max_total_files` still
+    /// parses, via the field's own `#[serde(default = "default_max_total_files")]`,
+    /// not just the whole-section default above.
     #[test]
     fn index_section_omitting_max_total_files_uses_its_own_default() {
         let parsed = Config::from_toml(

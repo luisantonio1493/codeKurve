@@ -2,25 +2,21 @@
 
 ## Context
 
-CodeKurve will support more than one language analyzer over time. See
-CODEKURVE_MASTER_PLAN.md §19.1 ("do not create dynamic plugins yet; use a
-static registry — `AnalyzerRegistry`") and the simplicity principle in
-§5.10 (no generic plugin engine until at least two analyzers exist and
-work).
+CodeKurve supports more than one language analyzer. No generic plugin engine
+should exist until at least two analyzers exist and work.
 
 ## Decision
 
-Language analyzers are registered in a static, compile-time
-`AnalyzerRegistry` implementing the `LanguageAnalyzer` trait (§19). No
-dynamic loading (shared libraries, WASM plugins, external process plugins)
-is implemented in the MVP.
+Language analyzers implement the `LanguageAnalyzer` trait and are selected
+at compile time (`analyzer_for` in `codekurve-analysis`). No dynamic loading
+(shared libraries, WASM plugins, external process plugins) is implemented.
 
 ## Alternatives
 
 - **Dynamic plugin system (dylib/WASM)**: adds a stable ABI/versioning
-  surface, sandboxing, and loader complexity with zero current demand —
-  explicitly deferred by §5.10 until at least two analyzers exist and a
-  real need for third-party extensibility appears.
+  surface, sandboxing, and loader complexity with zero current demand. Deferred
+  until at least two analyzers exist and a real need for third-party
+  extensibility appears.
 - **Config-driven analyzer selection with reflection-like dispatch**: no
   benefit over a static registry in a compiled language; adds indirection
   without solving a real problem.
@@ -33,8 +29,7 @@ is implemented in the MVP.
 - A future dynamic plugin system, if ever needed, requires its own ADR
   superseding this one, once a concrete third-party extensibility need
   exists.
-- Implementation lands with `codekurve-analysis` (later phase); see
-  `docs/ROADMAP.md`.
+- Implemented in `codekurve-analysis` (`languages/mod.rs`).
 
 ## Status
 

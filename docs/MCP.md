@@ -5,8 +5,8 @@ describes its tools and the response contract.
 
 ## Setup
 
-`stdio` transport only for the MVP: no open ports, no auth surface,
-lifecycle controlled by the client (plan §28.1).
+`stdio` transport only: no open ports, no auth surface, and the client
+controls the server's lifecycle.
 
 ## Tools
 
@@ -17,9 +17,10 @@ lifecycle controlled by the client (plan §28.1).
 `codekurve_find_routes`,
 `codekurve_trace_path`, `codekurve_analyze_impact`,
 `codekurve_project_overview`, `codekurve_doctor`, `codekurve_reindex`
-(disabled by default). Full input schemas: plan §28.2.
+(disabled by default). Clients receive the full input schemas from
+`tools/list`.
 
-`codekurve_find_unresolved` is not in plan §28.2 — it surfaces the
+`codekurve_find_unresolved` surfaces the
 `unresolved_references` rows the analyzer already writes (references it
 deliberately declined to resolve into edges, each with a `reason`), which
 were previously only visible as `project_status`'s
@@ -68,13 +69,10 @@ The CLI's `--json` output keeps `schema_version` 1 and is unchanged.
 
 ## Schemas / response design
 
-Responses must be compact, structured, explainable, bounded, and include
-source paths, line ranges, confidence, provenance, staleness warnings, and
-total counts — never unbounded result sets (plan §28.3).
+Responses are compact, structured, bounded, and carry staleness warnings and
+total counts. Result sets are never unbounded.
 
 ## Agent guidance
 
-Rules for agents consuming CodeKurve via MCP (query before broad
-exploration, verify current source before editing, don't trust low-
-confidence edges for critical changes, treat `impact` as a candidate not a
-guarantee, reindex after large changes): plan §28.4.
+The rules for agents consuming CodeKurve over MCP are in
+[AGENT_USAGE.md](AGENT_USAGE.md).

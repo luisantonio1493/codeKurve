@@ -1,8 +1,8 @@
-//! Phase 3 task 6.2 (design "Data Flow — watch" + "Debounce"): `notify`
+//! `notify`
 //! setup plus a hand-rolled sliding-window + hard-cap debounce loop. Every
 //! flushed batch reuses [`crate::incremental::detect`]/`apply_batch` — the
 //! same engine `index` uses — so there is exactly one "what changed" and one
-//! "apply a batch" implementation (design "Technical Approach").
+//! "apply a batch" implementation.
 
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
@@ -14,7 +14,7 @@ use notify::{Event, RecursiveMode, Watcher};
 use crate::commands::{self, IndexSetup};
 use crate::incremental::{self, IndexContext};
 
-/// `codekurve watch --root <path> [--debounce-ms <n>]` (task 6.4): reconciles
+/// `codekurve watch --root <path> [--debounce-ms <n>]`: reconciles
 /// once via a full-sweep `detect` (same as a plain `index` run — catches
 /// anything that changed while the watcher wasn't running), then starts the
 /// `notify` watcher and blocks on the debounce loop forever.
@@ -101,7 +101,7 @@ fn event_paths(root: &Path, res: notify::Result<Event>) -> Vec<PathBuf> {
     }
 }
 
-/// PERF-3: a path that cannot change what is indexed and would only re-trigger
+/// A path that cannot change what is indexed and would only re-trigger
 /// a rescan: any `.codekurve/` or `.git/` component below the root, at any
 /// depth (the index database and its journal are written on every batch, and a
 /// submodule carries its own `.git`). Components match exactly, so `git_utils.ts`
@@ -167,9 +167,9 @@ fn reconcile(setup: &mut IndexSetup) -> Result<(), String> {
 /// One debounced batch: `detect` restricted to the flushed paths, then
 /// `apply_batch`. Most errors are logged, not fatal — the watcher keeps
 /// running so the next batch (or `pending_files` staying nonzero) can
-/// recover. `max_total_files` is the one exception (Phase 6, design risk
-/// #4): a project that has genuinely grown past the configured cap will
-/// hit the exact same error on every future batch too, so silently
+/// recover. `max_total_files` is the one exception: a project that has
+/// genuinely grown past the configured cap will hit the exact same error on
+/// every future batch too, so silently
 /// logging-and-continuing forever would leave the index falling further
 /// behind with no clear signal — this stops the watcher instead, matching
 /// startup [`reconcile`]'s fatal behavior for the same condition. Matched by
@@ -248,7 +248,7 @@ fn apply_flush(setup: &mut IndexSetup, paths: &HashSet<PathBuf>) -> Result<Flush
 /// anything outside `root`. A raw directory path (macOS FSEvents) survives
 /// this conversion as a directory-relative path; `incremental::detect`'s
 /// `filter_matches` treats it as a slash-prefix match against every file
-/// underneath it (task 7.6, design "walk-intersection").
+/// underneath it.
 fn relative_paths(root: &Path, paths: &HashSet<PathBuf>) -> HashSet<String> {
     paths
         .iter()
@@ -267,7 +267,7 @@ fn relative_paths(root: &Path, paths: &HashSet<PathBuf>) -> HashSet<String> {
         .collect()
 }
 
-/// Task 6.2 (design "Debounce"): sliding quiet-window `debounce`, hard cap
+/// Sliding quiet-window `debounce`, hard cap
 /// `max_batch_wait` since the batch's first pending event. Blocks until `rx`
 /// disconnects or `flush` returns a fatal error. `flush` runs on the same
 /// thread — batches are never applied concurrently.
@@ -348,10 +348,10 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::thread;
 
-    /// Task 6.5: a burst of events fired milliseconds apart (each one resets
+    /// A burst of events fired milliseconds apart (each one resets
     /// the sliding window) coalesces into exactly one flush, containing
-    /// every path from the burst — mirrors the design's "50-file git
-    /// checkout -> one batch" example, no filesystem involved.
+    /// every path from the burst. This covers a 50-file checkout arriving as
+    /// one batch, with no filesystem involved.
     #[test]
     fn burst_coalesces_into_one_batch() {
         let (tx, rx) = mpsc::channel::<Vec<PathBuf>>();
@@ -395,10 +395,9 @@ mod tests {
         assert_eq!(flushes[0].len(), 5);
     }
 
-    /// Task 6.5: under continuous events (each one arriving before the
+    /// Under continuous events (each one arriving before the
     /// sliding window elapses), the hard `max_batch_wait` cap still forces a
-    /// flush instead of starving forever (design "Pure sliding starves under
-    /// a continuously-writing process").
+    /// flush instead of starving forever.
     #[test]
     fn max_batch_wait_caps_continuous_events() {
         let (tx, rx) = mpsc::channel::<Vec<PathBuf>>();
@@ -441,7 +440,7 @@ mod tests {
         );
     }
 
-    /// Phase 6, design risk #4 (WARNING follow-up): a fatal `flush` error
+    /// A fatal `flush` error
     /// (e.g. `max_total_files` exceeded) stops the loop immediately instead
     /// of being logged-and-continued, and is propagated to the caller —
     /// `apply_flush` inherits this by returning `Err` only for that one
@@ -479,7 +478,7 @@ mod tests {
         );
     }
 
-    /// IDX-5: a flush that fails is retried with the same paths merged with
+    /// A flush that fails is retried with the same paths merged with
     /// whatever arrived since, instead of being forgotten.
     #[test]
     fn failed_flush_is_retried_with_the_same_paths() {
@@ -518,7 +517,7 @@ mod tests {
         assert_eq!(flushes[0], flushes[1]);
     }
 
-    /// IDX-5: retries are bounded; after `MAX_RETRIES` the loop widens to a
+    /// Retries are bounded; after `MAX_RETRIES` the loop widens to a
     /// full sweep once and then gives up instead of spinning forever.
     #[test]
     fn retries_are_bounded() {
@@ -552,7 +551,7 @@ mod tests {
         assert!(calls > 1, "failure must be retried at least once");
     }
 
-    /// IDX-4: a watcher error or a rescan request becomes a full sweep
+    /// A watcher error or a rescan request becomes a full sweep
     /// instead of vanishing.
     #[test]
     fn watcher_errors_and_rescan_flags_request_a_full_sweep() {
@@ -573,7 +572,7 @@ mod tests {
         assert_eq!(paths, HashSet::from([PathBuf::from("/proj/a.ts")]));
     }
 
-    /// IDX-4: an event on the root itself is a full sweep, not a dropped path.
+    /// An event on the root itself is a full sweep, not a dropped path.
     #[test]
     fn event_on_the_root_is_a_full_sweep() {
         let root = Path::new("/proj");
@@ -581,7 +580,7 @@ mod tests {
         assert!(needs_full_sweep(root, &paths));
     }
 
-    /// IDX-2/A3: an edit to the files that decide what analysis produces
+    /// An edit to the files that decide what analysis produces
     /// (root tsconfig, the project config) must not be ignored by the watcher.
     #[test]
     fn config_inputs_are_recognized_in_event_paths() {
@@ -599,7 +598,7 @@ mod tests {
         assert!(!hit("/other/tsconfig.json"));
     }
 
-    /// PERF-3: events under `.codekurve/` (index DB and WAL) and `.git/` are
+    /// Events under `.codekurve/` (index DB and WAL) and `.git/` are
     /// dropped before they are queued, so a DB write cannot re-trigger a
     /// rescan. `.codekurve/config.toml` is a config input and stays queued.
     #[test]

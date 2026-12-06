@@ -4,8 +4,7 @@
 
 CodeKurve needs incremental, error-tolerant, multi-language parsing to
 extract symbols and relationships without depending on each language's own
-compiler toolchain. See CODEKURVE_MASTER_PLAN.md §19 (analyzer architecture,
-`LanguageAnalyzer` trait) and §20 (TypeScript/JavaScript syntactic scope).
+compiler toolchain.
 
 ## Decision
 
@@ -28,10 +27,10 @@ Use Tree-sitter grammars as the parsing layer feeding the per-language
 - Adding a language means adding a Tree-sitter grammar dependency plus an
   analyzer implementation — not a new parser from scratch.
 - Extraction accuracy is bounded by grammar coverage; anything beyond
-  syntax (e.g. cross-file resolution) is handled by the resolution phase
-  (§19), not the parser.
-- Implementation (grammar integration, `codekurve-analysis` crate content)
-  lands in a later phase; see `docs/ROADMAP.md`.
+  syntax (e.g. cross-file resolution) is handled by the resolution step, not
+  the parser.
+- Grammars are integrated in `codekurve-analysis`, behind the
+  `LanguageAnalyzer` trait.
 
 ## Status
 

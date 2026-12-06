@@ -1,5 +1,5 @@
 //! Storage errors. Kept in the store crate so `codekurve-core` stays free of a
-//! SQLite dependency (CODEKURVE_MASTER_PLAN.md §11.2).
+//! SQLite dependency.
 
 use thiserror::Error;
 

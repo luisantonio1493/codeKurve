@@ -1,5 +1,5 @@
-//! Fixture-driven test for PR3 intra-file relationship extraction (tasks.md
-//! 3.4-3.5). Fixtures live under `tests/fixtures/ts-graph/`.
+//! Fixture-driven test for intra-file relationship extraction. Fixtures live
+//! under `tests/fixtures/ts-graph/`.
 
 use std::fs;
 use std::path::Path;
@@ -58,11 +58,9 @@ fn contains_fixture_links_class_to_methods() {
         .all(|r| r.source_local_key == "contains.ts::Box"));
 }
 
-/// Task 3.2 (imports/exports edges) — named/default/namespace imports and
-/// named/default/re-export statements, per §20.1's "imports"/"exports"
-/// relationship kinds. All targets stay `Unresolved` at extraction time;
-/// module resolution to concrete files/symbols is a later phase slice
-/// (PR4a).
+/// Named, default and namespace imports, and named, default and re-export
+/// statements. All targets stay `Unresolved` at extraction time; module
+/// resolution to concrete files and symbols happens in `resolve`.
 #[test]
 fn imports_exports_fixture() {
     let source = fixture("imports-exports.ts");

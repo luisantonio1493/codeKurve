@@ -5,7 +5,7 @@
 The CLI, the MCP `stdio` server and the TUI sit on top of one application
 crate (`codekurve`) that owns project lifecycle, indexing, queries and
 diagnostics. It drives discovery/analysis (`codekurve-analysis`) and the
-SQLite store (`codekurve-store`) (plan §10).
+SQLite store (`codekurve-store`).
 
 ```text
 discover (ignore rules, [ignore] patterns, size/count caps)
@@ -14,7 +14,7 @@ discover (ignore rules, [ignore] patterns, size/count caps)
 query: CLI / MCP / TUI -> codekurve::query -> store (indexed lookups, lazy BFS)
 ```
 
-## Crate graph (as built)
+## Crate graph
 
 ```text
 codekurve-bin ──> codekurve, codekurve-mcp, codekurve-tui, codekurve-core
@@ -42,11 +42,10 @@ codekurve-core ─────> (nothing internal)
 - **Indexing** runs one batch at a time on a dedicated analysis thread
   (`extract::on_analysis_stack`, one per batch, 256 MiB stack reservation):
   the extractors recurse per syntax-tree level, and callers' stacks go down
-  to tokio's 2 MiB. Within a batch, discovery, parsing and resolution are
-  sequential, then one transaction writes it. This is fast enough for the
-  budgets in `docs/PERFORMANCE.md` (10k files in ~3.4 s), so parsing has not
-  been parallelized. Files deeper than `languages::MAX_SYNTAX_DEPTH` are
-  skipped with a warning.
+  to tokio's 2 MiB. Within a batch, files are read and analyzed in parallel on
+  a rayon pool (`incremental::analysis_pool`), and one transaction writes the
+  batch. Indexing 10k files takes about 3.4 s (`docs/PERFORMANCE.md`). Files
+  deeper than `languages::MAX_SYNTAX_DEPTH` are skipped with a warning.
 - **Single writer** (ADR 0008): SQLite in WAL mode; each batch is one
   transaction. The watcher applies batches one at a time on its own thread.
 - **MCP server**: a current-thread tokio runtime reads JSON-RPC over stdio.
@@ -71,14 +70,13 @@ codekurve-core ─────> (nothing internal)
 ## Errors
 
 `codekurve-core` and `codekurve-store` use typed `thiserror` enums. The
-application crate still passes most errors as `String` (and `CommandError`
-with an exit code at the command boundary); moving it to a typed error is a
-tracked follow-up in `docs/IMPROVEMENT_PLAN.md`.
+application crate still passes most errors as `String`, with `CommandError`
+carrying an exit code at the command boundary.
 
 ## No-network policy
 
 The application does not depend on an HTTP client or any network I/O.
-Adding a network-capable crate requires an ADR (plan §29.4). The one scoped
+Adding a network-capable crate requires an ADR. The one scoped
 exception is `codekurve update` / `uninstall --binary`, which spawn the
 install script (ADR 0012, `docs/SECURITY_MODEL.md`).
 

@@ -1,5 +1,4 @@
-//! Language identifiers. See CODEKURVE_MASTER_PLAN.md §6 (TypeScript/JavaScript
-//! first for v0.1).
+//! Language identifiers.
 
 use serde::{Deserialize, Serialize};
 
@@ -23,7 +22,7 @@ impl LanguageId {
         }
     }
 
-    /// Resolve a language from a config `languages` entry (§14).
+    /// Resolve a language from a config `languages` entry.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "typescript" => Some(Self::TypeScript),

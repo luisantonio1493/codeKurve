@@ -1,168 +1,85 @@
-//! Language-analyzer seam (design "Module Layout", "Interfaces"): the trait
-//! and shared machinery a per-language analyzer needs to plug into
-//! `extract::analyze`'s dispatch and `resolve.rs`'s `kind_matches` check,
-//! without dictating anything a third language wouldn't also need (Phase 5
-//! proposal "Key Decisions" — trait width).
-//!
-//! `PendingRel`/`resolve_pending`/`push_unresolved_edge` live here rather
-//! than in `extract.rs` because `resolve_pending` calls `kind_matches`
-//! through `&dyn LanguageAnalyzer` (design "Helper split").
+//! Language analyzers: the trait every per-language analyzer implements, the
+//! static dispatch from a `LanguageId` to its analyzer, and the same-file
+//! target resolution shared by all of them.
 
 pub mod csharp;
+mod parse;
 pub mod typescript;
 
-/// Deepest syntax tree the extractors will walk. They recurse once per tree
-/// level, and a stack overflow aborts the process (it cannot be caught), so
-/// a crafted file (10k nested `[` is ~20 KB) could kill `index`, `watch` or
-/// the MCP server. Deeper files are skipped with a diagnostic instead.
-///
-/// Real code rarely passes a few hundred levels, but long operator chains
-/// (`a + b + c + ...`, one level per term) in generated code can, so the
-/// limit is generous and extraction runs on [`crate::extract::on_analysis_stack`],
-/// which is sized for it. Measured on a 2 MiB stack: TypeScript overflowed
-/// at ~500 levels in debug and ~2,000 in release (C#: ~1,500 / ~6,000).
-pub const MAX_SYNTAX_DEPTH: usize = 10_000;
-
-/// Whether `tree` is more than `limit` levels deep. Iterative (a cursor, no
-/// recursion), so it is safe on any stack however deep the tree is.
-pub(crate) fn syntax_depth_exceeds(tree: &Tree, limit: usize) -> bool {
-    let mut cursor = tree.walk();
-    let mut depth = 0usize;
-    loop {
-        if depth > limit {
-            return true;
-        }
-        if cursor.goto_first_child() {
-            depth += 1;
-            continue;
-        }
-        loop {
-            if cursor.goto_next_sibling() {
-                break;
-            }
-            if !cursor.goto_parent() {
-                return false;
-            }
-            depth -= 1;
-        }
-    }
-}
-
-/// The empty analysis an analyzer returns for a file past
-/// [`MAX_SYNTAX_DEPTH`]: `Ok`, not `Err`, because an `Err` fails the whole
-/// incremental batch and would fail it again on every later batch.
-pub(crate) fn too_deep(language: LanguageId, relative_path: &str) -> FileAnalysis {
-    FileAnalysis {
-        file: relative_path.to_string(),
-        language,
-        symbols: Vec::new(),
-        relationships: Vec::new(),
-        unresolved: Vec::new(),
-        diagnostics: vec![format!("{TOO_DEEP_DIAGNOSTIC} {MAX_SYNTAX_DEPTH} levels")],
-    }
-}
-
-/// Parse budget for one file (SEC-7). A parse that exceeds it yields no tree,
-/// which callers already treat as a failed parse.
-const PARSE_TIMEOUT_MICROS: u64 = 5_000_000;
-
-/// Fresh tree-sitter parser with the shared parse timeout applied. Every
-/// parser in the analysis pipeline is created here so none can run unbounded.
-/// `set_timeout_micros` is deprecated upstream in favor of a progress
-/// callback; the simple budget is kept because it is the one-line equivalent.
-#[allow(deprecated)]
-pub(crate) fn new_parser() -> tree_sitter::Parser {
-    let mut parser = tree_sitter::Parser::new();
-    parser.set_timeout_micros(PARSE_TIMEOUT_MICROS);
-    parser
-}
-
-// Test-only count of every tree-sitter parse the pipeline runs (PERF-4).
-// Thread-local, so parallel test threads never see each other's parses.
+pub use parse::MAX_SYNTAX_DEPTH;
 #[cfg(test)]
-thread_local! {
-    pub(crate) static PARSE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
+pub(crate) use parse::PARSE_CALLS;
+pub(crate) use parse::{parse_tree, syntax_depth_exceeds, too_deep};
 
-thread_local! {
-    // PERF-4: one parser per grammar and thread, reused across files. A
-    // rayon worker (PERF-1) keeps its own three parsers for its lifetime.
-    static TS_PARSER: RefCell<Option<Parser>> = const { RefCell::new(None) };
-    static TSX_PARSER: RefCell<Option<Parser>> = const { RefCell::new(None) };
-    static CS_PARSER: RefCell<Option<Parser>> = const { RefCell::new(None) };
-}
-
-/// Parses `source` once for the whole analysis pipeline (PERF-4). The tree
-/// is handed to the language analyzer and then to the framework pass, so no
-/// later stage re-parses the file. The TypeScript-family grammar is picked
-/// per file (IDX-9): `.tsx` needs the TSX grammar, since the plain grammar
-/// turns JSX into ERROR nodes; `.ts` keeps the plain grammar, since TSX reads
-/// `<T,>(x: T)` as a JSX tag; JS always uses TSX, which covers JSX.
-pub(crate) fn parse_tree(language: LanguageId, relative_path: &str, source: &str) -> Result<Tree> {
-    #[cfg(test)]
-    PARSE_CALLS.with(|c| c.set(c.get() + 1));
-
-    let (slot, grammar): (
-        &'static LocalKey<RefCell<Option<Parser>>>,
-        tree_sitter::Language,
-    ) = match language {
-        LanguageId::CSharp => (&CS_PARSER, tree_sitter_c_sharp::LANGUAGE.into()),
-        LanguageId::TypeScript if relative_path.ends_with(".tsx") => {
-            (&TSX_PARSER, tree_sitter_typescript::LANGUAGE_TSX.into())
+/// Production code of every analyzer source file under `languages/`, as
+/// `(path, code)` pairs. Comments, test files and `#[cfg(test)] mod tests`
+/// blocks are removed, so a check over the result covers only the logic that
+/// ships.
+#[cfg(test)]
+pub(crate) fn production_sources() -> Vec<(String, String)> {
+    fn visit(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+        let entries = std::fs::read_dir(dir).expect("read the languages source directory");
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                visit(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && path.file_name().is_some_and(|n| n != "tests.rs")
+            {
+                let source = std::fs::read_to_string(&path).expect("read an analyzer source file");
+                out.push((path.display().to_string(), production_code(&source)));
+            }
         }
-        LanguageId::TypeScript => (
-            &TS_PARSER,
-            tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
-        ),
-        LanguageId::JavaScript => (&TSX_PARSER, tree_sitter_typescript::LANGUAGE_TSX.into()),
-    };
-
-    slot.with(|cell: &RefCell<Option<Parser>>| -> Result<Tree> {
-        let mut parser = cell.borrow_mut();
-        if parser.is_none() {
-            let mut fresh = new_parser();
-            fresh
-                .set_language(&grammar)
-                .map_err(|e| Error::Parse(e.to_string()))?;
-            *parser = Some(fresh);
-        }
-        let active = parser
-            .as_mut()
-            .ok_or_else(|| Error::Parse("parser unavailable".to_string()))?;
-        active
-            .parse(source, None)
-            .ok_or_else(|| Error::Parse("parser returned no tree".to_string()))
-    })
+    }
+    let mut out = Vec::new();
+    visit(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/languages"),
+        &mut out,
+    );
+    out
 }
 
-use std::cell::RefCell;
+#[cfg(test)]
+fn production_code(source: &str) -> String {
+    let mut lines = Vec::new();
+    let mut iter = source.lines().peekable();
+    while let Some(line) = iter.next() {
+        if line.trim() == "#[cfg(test)]"
+            && iter
+                .peek()
+                .is_some_and(|next| next.starts_with("mod tests {"))
+        {
+            break;
+        }
+        lines.push(line.split("//").next().unwrap_or("").to_string());
+    }
+    lines.join("\n")
+}
+
 use std::collections::HashMap;
-use std::thread::LocalKey;
 
-use tree_sitter::{Parser, Tree};
+use tree_sitter::Tree;
 
-use codekurve_core::error::{Error, Result};
+use codekurve_core::error::Result;
 use codekurve_core::{
     Confidence, LanguageId, Provenance, RelationshipKind, SourceSpan, SymbolKind,
 };
 
 use crate::extract::NO_SAME_FILE_MATCH_REASON;
-use crate::ir::{
-    EdgeTarget, ExtractedRelationship, ExtractedSymbol, FileAnalysis, TOO_DEEP_DIAGNOSTIC,
-};
+use crate::ir::{EdgeTarget, ExtractedRelationship, ExtractedSymbol, FileAnalysis};
 
 /// What every language analyzer must provide to plug into `extract::analyze`
-/// dispatch and `resolve.rs`'s kind-compatibility check. Three methods,
-/// fixed — a fourth needs a real TS or C# need, not speculative width.
+/// dispatch and `resolve`'s kind-compatibility check. Three methods, fixed:
+/// a fourth needs a real language need, not speculative width.
 pub trait LanguageAnalyzer {
     fn language(&self) -> LanguageId;
-    /// `tree` is the file's parse, produced once by `parse_tree` (PERF-4).
+    /// `tree` is the file's parse, produced once by `parse_tree`.
     fn analyze(&self, source: &str, tree: &Tree, relative_path: &str) -> Result<FileAnalysis>;
     fn kind_matches(&self, rel: RelationshipKind, sym: SymbolKind) -> bool;
 }
 
-/// `&'static dyn` lookup over a fixed set of static instances — no registry,
-/// no allocation (design "Module Layout").
+/// `&'static dyn` lookup over a fixed set of static instances: no registry,
+/// no allocation.
 pub fn analyzer_for(language: LanguageId) -> &'static dyn LanguageAnalyzer {
     match language {
         LanguageId::TypeScript => &typescript::TS,
@@ -171,9 +88,8 @@ pub fn analyzer_for(language: LanguageId) -> &'static dyn LanguageAnalyzer {
     }
 }
 
-/// TS↔JS still resolve together (existing behavior, unchanged by this PR);
-/// C# is its own resolution domain, so cross-language name collisions never
-/// produce an edge (design "Cross-language candidate filter").
+/// TypeScript and JavaScript resolve together. C# is its own resolution
+/// domain, so a cross-language name collision never produces an edge.
 pub fn same_resolution_domain(a: LanguageId, b: LanguageId) -> bool {
     use LanguageId::*;
     matches!(
@@ -182,15 +98,11 @@ pub fn same_resolution_domain(a: LanguageId, b: LanguageId) -> bool {
     )
 }
 
-/// D6: framework-level kinds (`Injects`, `RegisteredAs`, `HandlesRoute`,
+/// Framework-level kinds (`Injects`, `RegisteredAs`, `HandlesRoute`,
 /// `Triggers`, `PersistsTo`) are answered by `frameworks::kind_matches`
-/// *before* falling through to `analyzer`'s own table — every call site
-/// that used to call `analyzer.kind_matches` directly now goes through this
-/// wrapper instead, so a framework edge is never silently accepted or
-/// rejected by a per-language table that has never heard of it. Neither
-/// `TypeScriptAnalyzer::kind_matches` nor `CSharpAnalyzer::kind_matches`
-/// changes — `frameworks::kind_matches` returns `None` for every grammar-
-/// level kind those tables already own.
+/// before falling through to the analyzer's own table. A framework edge is
+/// therefore never silently accepted or rejected by a per-language table that
+/// has never heard of it.
 pub(crate) fn kind_matches(
     analyzer: &dyn LanguageAnalyzer,
     rel: RelationshipKind,
@@ -199,20 +111,20 @@ pub(crate) fn kind_matches(
     crate::frameworks::kind_matches(rel, sym).unwrap_or_else(|| analyzer.kind_matches(rel, sym))
 }
 
-/// Reason text for a C# base-list entry (design "Architecture Decisions" —
-/// base-list edges are always emitted `Unresolved` with this reason, never
-/// routed through `resolve_pending`; PR5's `resolve.rs` reclassifies them to
-/// `Inherits`/`Implements` from the resolved candidate's own `SymbolKind`).
+/// Reason text for a C# base-list entry. Base-list edges are always emitted
+/// `Unresolved` with this reason, never routed through `resolve_pending`.
+/// Resolution reclassifies them to `Inherits`/`Implements` from the resolved
+/// candidate's own `SymbolKind`.
 pub(crate) const BASE_LIST_REASON: &str = "c# base list entry";
 
-/// Reason text for a C# property/field declared type (nav-property support —
-/// same `Unresolved` + reason-tagged shape as `BASE_LIST_REASON`, resolved
-/// through `resolve_base_entry` too since both name a `Class`/`Struct`/
-/// `Interface` the declaring type references, never a call-site usage).
+/// Reason text for a C# property or field declared type. Same
+/// `Unresolved` plus reason shape as [`BASE_LIST_REASON`], resolved through the
+/// same base-entry path, since both name a type the declaring type references.
 pub(crate) const PROPERTY_TYPE_REASON: &str = "c# property/field declared type";
 
-/// A heritage/call/construct target discovered while walking, deferred until
-/// the whole file's symbols are known (both may be forward references).
+/// A heritage, call or construct target discovered while walking, deferred
+/// until the whole file's symbols are known, since both may be forward
+/// references.
 pub(crate) struct PendingRel {
     pub(crate) source_key: String,
     pub(crate) kind: RelationshipKind,
@@ -227,22 +139,20 @@ thread_local! {
         const { std::cell::Cell::new(0) };
 }
 
-/// Resolves every deferred heritage/call/construct/local-export target
-/// against the file's full symbol list, now that forward references are
-/// visible. A same-file name+kind match becomes `EdgeTarget::Local`; zero
-/// matches become `EdgeTarget::Unresolved(text)` (never dropped — §18.3);
-/// multiple matches emit one Low-confidence edge per candidate rather than
-/// silently pick one (§20.4 principle). `kind_matches` dispatches through
-/// `analyzer` rather than a shared free function, so a third language never
-/// silently inherits TypeScript's rules.
+/// Resolves every deferred target against the file's full symbol list. A
+/// same-file name and kind match becomes `EdgeTarget::Local`. Zero matches
+/// become `EdgeTarget::Unresolved(text)`, never dropped. Multiple matches emit
+/// one Low-confidence edge per candidate rather than silently picking one.
+/// `kind_matches` dispatches through `analyzer`, so a language never inherits
+/// another language's rules.
 pub(crate) fn resolve_pending(
     symbols: &[ExtractedSymbol],
     pending: Vec<PendingRel>,
     out: &mut Vec<ExtractedRelationship>,
     analyzer: &dyn LanguageAnalyzer,
 ) {
-    // PERF-6: one name -> symbols map per file, built in symbol order so each
-    // bucket keeps the candidate order the full scan produced.
+    // One name to symbols map per file, built in symbol order so each bucket
+    // keeps the candidate order a full scan would produce.
     let mut by_name: HashMap<&str, Vec<&ExtractedSymbol>> = HashMap::new();
     for symbol in symbols {
         by_name
@@ -299,9 +209,9 @@ pub(crate) fn resolve_pending(
     }
 }
 
-/// Pushes an `Extracted`/`Unresolved` relationship — the shared shape for
-/// import/export edges whose target isn't a same-file symbol (module
-/// specifier, or an anonymous default export placeholder).
+/// Pushes an `Extracted`/`Unresolved` relationship. This is the shared shape
+/// for import and export edges whose target is not a same-file symbol: a
+/// module specifier, or an anonymous default export placeholder.
 pub(crate) fn push_unresolved_edge(
     out: &mut Vec<ExtractedRelationship>,
     source_key: &str,
@@ -362,8 +272,8 @@ mod tests {
     ];
 
     /// The pre-refactor `extract::kind_matches` table, hardcoded here as the
-    /// expectation matrix (design "Resolution Changes" — `TypeScriptAnalyzer
-    /// ::kind_matches` must be byte-for-byte the same answers, task 2.9).
+    /// expectation matrix — `TypeScriptAnalyzer
+    /// ::kind_matches` must be byte-for-byte the same answers, ).
     fn pre_refactor_kind_matches(rel_kind: RelationshipKind, sym_kind: SymbolKind) -> bool {
         match rel_kind {
             RelationshipKind::Constructs => sym_kind == SymbolKind::Class,
@@ -390,7 +300,7 @@ mod tests {
         }
     }
 
-    /// Task 2.9: exhaustive `(RelationshipKind, SymbolKind)` sweep — every
+    /// exhaustive `(RelationshipKind, SymbolKind)` sweep — every
     /// combination answers identically to the pre-refactor table for both
     /// the TS and JS static instances.
     #[test]
@@ -411,7 +321,7 @@ mod tests {
         }
     }
 
-    /// Task 2.10: `same_resolution_domain` table test.
+    /// `same_resolution_domain` table test.
     #[test]
     fn same_resolution_domain_table() {
         use LanguageId::*;
@@ -468,7 +378,7 @@ mod tests {
     }
 
     /// Several same-named symbols (mixed kinds), an unknown name and repeated
-    /// names, shared by the PERF-6 guard and the candidate-count test.
+    /// names, shared by the guard and the candidate-count test.
     fn same_name_fixture() -> (Vec<ExtractedSymbol>, Vec<PendingRel>) {
         let symbols = vec![
             fixture_symbol("k1", "Helper", SymbolKind::Class),
@@ -489,7 +399,7 @@ mod tests {
         (symbols, pending)
     }
 
-    /// PERF-6 equivalence guard: several same-named symbols (mixed kinds),
+    /// equivalence guard: several same-named symbols (mixed kinds),
     /// unknown names and repeated names, pinned on the pre-change scan.
     #[test]
     fn resolve_pending_same_name_fixture_output_is_pinned() {
@@ -525,7 +435,7 @@ mod tests {
         assert_eq!(lines, expected);
     }
 
-    /// PERF-6 work guard: each pending target is compared only with symbols
+    /// work guard: each pending target is compared only with symbols
     /// of its own name (Helper 3x3, Make 2, Missing 0, Other 1 = 12 checks).
     #[test]
     fn resolve_pending_checks_only_same_name_candidates() {
@@ -539,40 +449,5 @@ mod tests {
             analyzer_for(LanguageId::TypeScript),
         );
         assert_eq!(RESOLVE_CANDIDATE_CHECKS.with(|c| c.get()), 12);
-    }
-
-    fn reference_depth(node: tree_sitter::Node) -> usize {
-        let mut cursor = node.walk();
-        node.children(&mut cursor)
-            .map(|child| 1 + reference_depth(child))
-            .max()
-            .unwrap_or(0)
-    }
-
-    /// `syntax_depth_exceeds(tree, limit)` is true exactly when the tree is
-    /// deeper than `limit`, matching a straightforward recursive depth on
-    /// trees small enough for recursion to be safe.
-    #[test]
-    fn syntax_depth_exceeds_matches_recursive_depth_at_the_boundary() {
-        let mut parser = tree_sitter::Parser::new();
-        parser
-            .set_language(&tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into())
-            .unwrap();
-        for source in [
-            "",
-            "let a = 1;",
-            "function f() { if (a) { return [[1, [2]], g(h(3))]; } }",
-            &format!("const x = {}{};", "[".repeat(60), "]".repeat(60)),
-        ] {
-            let tree = parser.parse(source, None).unwrap();
-            let depth = reference_depth(tree.root_node());
-            assert!(!syntax_depth_exceeds(&tree, depth), "{source:?} at {depth}");
-            if depth > 0 {
-                assert!(
-                    syntax_depth_exceeds(&tree, depth - 1),
-                    "{source:?} at {depth}"
-                );
-            }
-        }
     }
 }

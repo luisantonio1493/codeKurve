@@ -1,5 +1,5 @@
-//! Phase 3 tasks 7.4/7.5 (design "Testing Strategy"): black-box, CLI-driven
-//! integration tests that open the resulting SQLite database directly
+//! Black-box, CLI-driven integration tests that open the resulting SQLite
+//! database directly
 //! (`codekurve-store` is a regular dependency of the `codekurve` binary, so
 //! it's available here too) to compare stored rows rather than stdout.
 
@@ -17,7 +17,7 @@ fn ck() -> Command {
 /// uniquely-named function, plus `caller.ts` calling `f5`'s function —
 /// enough tracked files that a 1-3 file mutation batch stays under the
 /// default 25% `full_reindex_threshold_pct` and exercises the real
-/// incremental path (task 5.4), not its full-reindex fallback.
+/// incremental path, not its full-reindex fallback.
 fn write_numbered_fixture(root: &Path, n: usize) {
     std::fs::create_dir_all(root).unwrap();
     for i in 0..n {
@@ -34,7 +34,7 @@ fn write_numbered_fixture(root: &Path, n: usize) {
 /// normalized to `""`, excluding the run-specific `generation`/
 /// `created_at`/`updated_at` columns so an incremental run and a fresh full
 /// reindex of the identical final tree can be compared byte-for-byte
-/// (design "Stable Row Ids" invariant: the golden test this pins down).
+/// (the golden test that pins down the stable row ids invariant).
 fn table_rows(conn: &Connection, sql: &str) -> Vec<String> {
     let mut stmt = conn.prepare(sql).unwrap();
     let mut rows: Vec<String> = stmt
@@ -100,13 +100,13 @@ fn snapshot(db_path: &Path, project_id: &str) -> Snapshot {
     }
 }
 
-/// Task 7.4: index a project, mutate it (update + delete + create, all in
+/// Index a project, mutate it (update + delete + create, all in
 /// one batch under the oversized-batch threshold so the real incremental
 /// path runs), capture the incrementally-updated database, then delete the
 /// database and reindex the identical final tree from scratch (a full
 /// reindex, since nothing is tracked yet). Both runs share the same root
 /// path, hence the same deterministic `project_id`/`file_id`/`symbol_id`s
-/// (design "BLAKE3 Substitution") — every stored row must match exactly.
+/// — every stored row must match exactly.
 #[test]
 fn incremental_result_matches_full_reindex_of_identical_final_tree() {
     let tmp = tempfile::tempdir().unwrap();
@@ -118,7 +118,7 @@ fn incremental_result_matches_full_reindex_of_identical_final_tree() {
 
     // Mutate: update f0, delete f1, create new.ts. 3 changes / 13 tracked =
     // ~23% < the default 25% full_reindex_threshold_pct, so this batch
-    // stays on the incremental path (task 5.4's fallback does NOT trigger).
+    // stays on the incremental path (the full-reindex fallback does NOT trigger).
     std::fs::write(
         root.join("f0.ts"),
         "export function fn0() { return 100; }\n",
@@ -169,10 +169,9 @@ fn incremental_result_matches_full_reindex_of_identical_final_tree() {
     );
 }
 
-/// Task 7.5: deleting a file whose function is called from another tracked
-/// file converts that inbound `calls` relationship into an
-/// `unresolved_references` row instead of silently dropping it (spec
-/// "Inbound edges to the deleted file become unresolved"). Enough padding
+/// Deleting a file whose function is called from another tracked file
+/// converts that inbound `calls` relationship into an `unresolved_references`
+/// row instead of silently dropping it. Enough padding
 /// files keep the single deletion under the oversized-batch threshold so
 /// the real incremental delete cascade (`repo::delete_file`) runs, not the
 /// full-reindex fallback.

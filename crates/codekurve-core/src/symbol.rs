@@ -1,12 +1,10 @@
-//! Domain types for extracted code symbols and their relationships. See
-//! CODEKURVE_MASTER_PLAN.md §11.2, §17.2-§17.5 (`Symbol`, `SymbolKind`,
-//! `RelationshipKind`, `Provenance`, `Confidence`, `SourceSpan`).
+//! Domain types for extracted code symbols and their relationships.
 
 use serde::{Deserialize, Serialize};
 
 use crate::language::LanguageId;
 
-/// The kind of a symbol (plan §17.2).
+/// The kind of a symbol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SymbolKind {
@@ -51,10 +49,9 @@ impl SymbolKind {
     }
 }
 
-/// The kind of a relationship edge between two symbols (plan §17.3). The
-/// framework-role tags in §17.2 (Controller, Route, ...) and the "Futuro"
-/// edge kinds in §17.3 (Injects, Triggers, ...) are out of scope for this
-/// phase.
+/// The kind of a relationship edge between two symbols. The framework-only
+/// kinds (`Injects` onward) are emitted by the recognition pass, never by a
+/// per-language analyzer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RelationshipKind {
@@ -71,26 +68,26 @@ pub enum RelationshipKind {
     UsesType,
     Reads,
     Writes,
-    /// An attribute (C#) or, later, a TS decorator applied to a declaration
-    /// (design "Attributes"). Target text = the attribute's original name;
-    /// span = the attribute's own span, not its enclosing list.
+    /// An attribute (C#) or a TS decorator applied to a declaration. Target
+    /// text is the attribute's original name; the span is the attribute's own
+    /// span, not its enclosing list.
     Decorates,
-    /// Phase 7: a framework-recognized dependency-injection edge (e.g.
+    /// A framework-recognized dependency-injection edge (e.g.
     /// Angular constructor DI / `inject()`). Emitted only by the recognition
     /// pass (`frameworks/`), never by a per-language analyzer.
     Injects,
-    /// Phase 7: a framework-recognized DI-container registration (e.g.
+    /// A framework-recognized DI-container registration (e.g.
     /// Angular `providers`/`imports`, .NET `AddScoped<T,U>()`). Emitted only
     /// by the recognition pass.
     RegisteredAs,
-    /// Phase 7: a framework-recognized route binding (e.g. Angular `Routes`,
+    /// A framework-recognized route binding (e.g. Angular `Routes`,
     /// ASP.NET `[HttpGet]`/minimal-API `Map*`). Emitted only by the
     /// recognition pass.
     HandlesRoute,
-    /// Phase 7: a framework-recognized event trigger (e.g. Azure Functions
+    /// A framework-recognized event trigger (e.g. Azure Functions
     /// trigger attributes). Emitted only by the recognition pass.
     Triggers,
-    /// Phase 7: a framework-recognized persistence binding (e.g. EF Core
+    /// A framework-recognized persistence binding (e.g. EF Core
     /// `DbSet<T>`). Emitted only by the recognition pass.
     PersistsTo,
 }
@@ -121,8 +118,8 @@ impl RelationshipKind {
     }
 }
 
-/// A framework-level role tag attached to an already-extracted symbol
-/// (design "Model and Storage Changes"). Not a new `SymbolKind` — a symbol
+/// A framework-level role tag attached to an already-extracted symbol. Not a
+/// new `SymbolKind` — a symbol
 /// keeps its structural kind (Class, Method, ...) and additionally carries
 /// zero or more roles. Emitted only by the recognition pass (`frameworks/`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -149,9 +146,9 @@ impl FrameworkRole {
     }
 }
 
-/// Language-neutral symbol visibility (design "Visibility"), independent of
-/// `is_exported` — `is_exported` means only "declared with the TypeScript
-/// `export` keyword" and is unrelated to any language's access modifiers.
+/// Language-neutral symbol visibility, independent of `is_exported` — that
+/// flag means only "declared with the TypeScript `export` keyword" and is
+/// unrelated to any language's access modifiers.
 /// `Default` means "no modifier written", never a guessed implicit default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -179,7 +176,7 @@ impl Visibility {
     }
 }
 
-/// How a relationship edge was determined (plan §17.4).
+/// How a relationship edge was determined.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Provenance {
@@ -198,7 +195,7 @@ impl Provenance {
     }
 }
 
-/// How certain a resolved edge (or symbol) is (plan §17.5).
+/// How certain a resolved edge (or symbol) is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Confidence {
@@ -238,7 +235,7 @@ pub struct SourceSpan {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Symbol {
     pub name: String,
-    /// Fully-qualified name computed per §20.3 (`relative_path::Name`,
+    /// Fully-qualified name (`relative_path::Name`,
     /// `relative_path::Class.method`). Never falls back to `name`.
     pub qualified_name: String,
     pub kind: SymbolKind,
@@ -250,24 +247,20 @@ pub struct Symbol {
     /// ir.rs) — carried through unchanged to feed `symbol_key`'s 5th
     /// tuple element.
     pub signature_fingerprint: String,
-    /// Language-neutral access modifier (design "Visibility"). `Default` for
-    /// every TypeScript/JavaScript symbol (no such modifier concept there).
+    /// Language-neutral access modifier. `Default` for every TypeScript or
+    /// JavaScript symbol, which has no such modifier concept.
     pub visibility: Visibility,
-    /// C# `partial` declaration (design "Partial identity"). Always `false`
-    /// for non-C# symbols.
+    /// C# `partial` declaration. Always `false` for non-C# symbols.
     pub is_partial: bool,
-    /// C# `record`/`record struct` (design "Records": no new `SymbolKind`,
-    /// `record` folds into `Class`/`Struct` + this flag). Always `false` for
-    /// non-C# symbols.
+    /// C# `record`/`record struct`: no new `SymbolKind`; `record` folds into
+    /// `Class`/`Struct` plus this flag. Always `false` for non-C# symbols.
     pub is_record: bool,
     /// Disambiguates multiple `partial` fragments of the same type in one
-    /// file for `symbol_key` (design "symbol_key"). `None` for every
-    /// non-partial declaration, keeping the hashed input byte-identical to
-    /// the pre-Phase-5 five-component tuple.
+    /// file for `symbol_key`. `None` for every non-partial declaration, which
+    /// keeps the hashed input unchanged.
     pub partial_ordinal: Option<u32>,
-    /// Phase 7: framework-level role tags (design "Model and Storage
-    /// Changes"). Stored sorted + deduped. MUST NOT participate in
-    /// `symbol_key` (codekurve-store `repo.rs`) — a role tag never changes a
-    /// symbol's storage identity. Empty for every pre-Phase-7 symbol.
+    /// Framework-level role tags. Stored sorted and deduped. Must not
+    /// participate in `symbol_key` (codekurve-store `repo.rs`): a role tag
+    /// never changes a symbol's storage identity.
     pub roles: Vec<FrameworkRole>,
 }

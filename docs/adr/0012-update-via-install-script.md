@@ -8,8 +8,8 @@ one-liner from the README. That is friction users hit on every release, and
 terminal to answer. The same applies in reverse: removing the binary means
 finding `install.sh --uninstall` in the docs.
 
-Two existing promises stand in the way, and both are advertised in
-`README.md`'s "Security promise":
+Two existing promises stand in the way, and both are stated in the README's
+security section:
 
 - ADR 0005 (`0005-no-network-no-telemetry.md`): "CodeKurve makes no outbound
   network requests and collects no telemetry, **in any mode**. No HTTP client
@@ -132,8 +132,7 @@ supersede either. ADR 0005 keeps its Status; both it and
   violation. This ADR grants no exemption for one.
 - Reviewers must keep the subprocess confined to `update.rs`. A second spawn
   site anywhere else needs its own ADR.
-- `install.ps1` now takes a `-Uninstall` switch; its README/AGENT_USAGE
-  references are now true rather than aspirational.
+- `install.ps1` takes a `-Uninstall` switch, matching `install.sh --uninstall`.
 
 ## Status
 

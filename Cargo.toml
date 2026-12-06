@@ -6,28 +6,46 @@ members = ["crates/*"]
 version = "0.3.0"
 edition = "2021"
 license = "MIT"
-# rust-version intentionally unpinned — MSRV deferred (see CODEKURVE_MASTER_PLAN.md §13).
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [workspace.dependencies]
-rmcp = "=2.2.0"
-tokio = "1"
-schemars = "1"
-serde_json = "1"
-# Released 2026-04-14. Parallel read+analyze of indexed files (PERF-1).
-rayon = "1.12.0"
-# TUI (ADR 0011). `default-features = false` drops the calendar widget, the
-# `macros` helpers and the layout cache we never use; `crossterm_0_29` pins
-# ratatui's backend to the same crossterm generation this workspace depends
-# on directly, so only one crossterm ends up in the tree.
-ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29"] }
-crossterm = "0.29"
+# Internal crates
+codekurve = { path = "crates/codekurve" }
+codekurve-analysis = { path = "crates/codekurve-analysis" }
+codekurve-core = { path = "crates/codekurve-core" }
+codekurve-mcp = { path = "crates/codekurve-mcp" }
+codekurve-store = { path = "crates/codekurve-store" }
+codekurve-tui = { path = "crates/codekurve-tui" }
 
-# Measured 2026-08-02 on a cold build of `codekurve-bin` (plan §38 deferred
-# this until real workloads existed to measure against; phase 8's pilot
-# supplied them):
+# External crates
+blake3 = "1.8"
+crossterm = "0.29"
+ignore = "0.4"
+notify = "9"
+# `crossterm_0_29` pins ratatui's backend to the crossterm above; the other
+# default features (calendar widget, macros, layout cache) are unused.
+ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29"] }
+rayon = "1.12"
+rmcp = { version = "3.12", default-features = false, features = ["macros", "server"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = "1.54"
+toml = "1"
+toml_edit = "0.25"
+tree-sitter = "0.27"
+tree-sitter-c-sharp = "0.24"
+tree-sitter-typescript = "0.23"
+
+# Test-only crates
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"
+
+# Measured on a cold build of `codekurve-bin`:
 #
 #   defaults : 16.41 MB, 29.7 s wall
 #   this     : 13.62 MB, 63.0 s wall  (-17 % size, 2.1x wall)

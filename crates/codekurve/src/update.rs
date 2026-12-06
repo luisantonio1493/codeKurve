@@ -24,6 +24,7 @@ use std::process::Command;
 /// the CLI reads them from.
 pub const INSTALL_SH_URL: &str =
     "https://raw.githubusercontent.com/luisantonio1493/codeKurve/main/install.sh";
+/// URL of the PowerShell install script used on Windows.
 pub const INSTALL_PS1_URL: &str =
     "https://raw.githubusercontent.com/luisantonio1493/codeKurve/main/install.ps1";
 
@@ -40,7 +41,9 @@ pub enum Op {
 /// available for printing *before* anything runs.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Plan {
+    /// Program to run.
     pub program: &'static str,
+    /// Arguments passed to the program.
     pub args: Vec<String>,
 }
 

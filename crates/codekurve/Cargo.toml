@@ -12,13 +12,13 @@ workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-codekurve-core = { path = "../codekurve-core" }
-codekurve-analysis = { path = "../codekurve-analysis" }
-codekurve-store = { path = "../codekurve-store" }
-serde_json = "1"
-toml_edit = "0.22"
-notify = "6"
-rayon = { workspace = true }
+codekurve-core.workspace = true
+codekurve-analysis.workspace = true
+codekurve-store.workspace = true
+serde_json.workspace = true
+toml_edit.workspace = true
+notify.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true

@@ -1,14 +1,13 @@
-//! End-to-end coverage for the six graph-query CLI commands (PR5b, §26/§27).
-//! Fixture layout gives every scenario a controlled, deliberately ambiguous
+//! End-to-end coverage for the six graph-query CLI commands.
+//! Fixture layout gives every test a controlled, deliberately ambiguous
 //! symbol name:
 //! - `src/a.ts::getEligibility` — same-file caller `callLocal` (Exact,
 //!   extracted) + a cross-file ambiguous caller (Low, heuristic) via
 //!   `src/c.ts::callAmbiguous`, which calls the bare (unimported)
 //!   `getEligibility()` — 2 project-wide candidates (`a.ts`/`b.ts`), so
-//!   `resolve()` emits one Low edge per candidate (§20.4).
+//!   `resolve()` emits one Low edge per candidate.
 //! - `src/b.ts::getEligibility` — the second same-named candidate, making a
-//!   bare-name `--symbol-name getEligibility` lookup ambiguous (spec
-//!   "Ambiguous name lookup").
+//!   bare-name `--symbol-name getEligibility` lookup ambiguous.
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -30,9 +29,8 @@ fn seed_project(root: &std::path::Path) {
     ck().arg("index").arg("--root").arg(root).assert().success();
 }
 
-/// Spec "Callers of a symbol" + "Min-confidence filter": qualified name
-/// disambiguates to exactly `src/a.ts::getEligibility` (spec "Qualified name
-/// disambiguates", exit 0), whose callers include one Exact and one Low edge
+/// Callers of a symbol, with the min-confidence filter: the qualified name
+/// disambiguates to exactly `src/a.ts::getEligibility` (exit 0), whose callers include one Exact and one Low edge
 /// with visible confidence/provenance; `--min-confidence high` drops the Low
 /// one.
 #[test]
@@ -67,7 +65,7 @@ fn callers_qualified_name_returns_confidence_and_provenance() {
         .stdout(predicate::str::contains("exact").and(predicate::str::contains("low").not()));
 }
 
-/// Spec "Ambiguous name lookup": bare name `getEligibility` matches both
+/// A bare name `getEligibility` matches both
 /// `a.ts` and `b.ts` -> exit 6, both candidates listed.
 #[test]
 fn bare_name_ambiguity_exits_6_with_both_candidates() {
@@ -88,7 +86,7 @@ fn bare_name_ambiguity_exits_6_with_both_candidates() {
         );
 }
 
-/// Spec "Query before first index": no prior `codekurve index` run -> exit
+/// No prior `codekurve index` run -> exit
 /// 4, no query attempted.
 #[test]
 fn query_before_index_exits_4() {
@@ -105,8 +103,7 @@ fn query_before_index_exits_4() {
         .code(4);
 }
 
-/// Spec "JSON envelope shape": `--json` output is one JSON object with all
-/// five §27.5 fields.
+/// `--json` output is one JSON object with all five envelope fields.
 #[test]
 fn json_output_has_all_envelope_fields() {
     let tmp = tempfile::tempdir().unwrap();

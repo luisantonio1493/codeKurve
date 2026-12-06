@@ -1,27 +1,13 @@
-//! Framework recognition pass (design "Architecture Decisions" D1-D6,
-//! D8-D10; "Module Layout"; "Data Flow"). Runs *inside* `extract::analyze`,
-//! immediately after the per-language analyzer returns (D3), and walks the
-//! tree that analyzer already parsed (PERF-4: one parse per file, no
-//! re-parse) — it never consumes `languages/`'s already-extracted edges, because
-//! `cs_simple_type_name`/`cs_callee_name` drop type arguments and call
-//! receivers, and TypeScript extracts no parameter symbols at all. Every
-//! edge this pass appends carries `Provenance::Heuristic` and is always
-//! `EdgeTarget::Unresolved(<name as written>)` (D4) — `resolve.rs` binds it
-//! through the existing cross-file resolver, never a second resolver here.
+//! Framework recognition pass. It runs inside `extract::analyze`, right after
+//! the per-language analyzer returns, and walks the tree that analyzer already
+//! parsed, so the file is never re-parsed. It does not consume the edges the
+//! language analyzers extracted: C# type-name helpers drop type arguments and
+//! call receivers, and TypeScript extracts no parameter symbols at all.
 //!
-//! PR3 scaffolds the pass end to end (marker prefilter, tree handoff,
-//! `kind_matches`, the pattern-matcher/array-literal helpers PR4-6 will
-//! consume) with **empty catalogues** — `angular.rs`/`dotnet.rs` don't exist
-//! yet, so `recognize` always appends zero edges and zero roles. The
-//! load-bearing part of this PR is the D5 provenance floor in `resolve.rs`,
-//! proven with a synthetic edge before either catalogue exists.
-
-// ponytail: `MetaKey`/`MetaEntry`/`object_literal_entries`/`AttrPattern`/
-// `CallPattern` are scaffolded here for PR4 (`angular.rs`)/PR5-6
-// (`dotnet.rs`) to consume — this PR's own tests exercise them directly,
-// but a plain `cargo build` (no `--tests`) still sees zero production
-// call sites until a catalogue lands, hence the blanket allow.
-#![allow(dead_code)]
+//! Every edge this pass appends carries `Provenance::Heuristic` and is
+//! `EdgeTarget::Unresolved(<name as written>)`. `resolve` binds it through the
+//! ordinary cross-file resolver, and the provenance floor there keeps a guess
+//! from ever looking like a parsed fact.
 
 use codekurve_core::{LanguageId, RelationshipKind, SourceSpan, SymbolKind};
 use tree_sitter::{Node, Tree};
@@ -33,7 +19,7 @@ mod angular;
 
 mod dotnet;
 
-/// D2 marker prefilter, split by resolution domain (TS/JS share one list,
+/// marker prefilter, split by resolution domain (TS/JS share one list,
 /// C# has its own) — a repo with no framework usage pays one substring scan
 /// per file and produces zero framework edges.
 const TS_MARKERS: &[&str] = &[
@@ -53,10 +39,9 @@ const CS_MARKERS: &[&str] = &[
     ".Add",
     "DbSet<",
     "[Function",
-    // PR6: `.Use` middleware calls (`app.UseCors()`, `app.UseMiddleware<T>()`)
-    // carry none of the markers above — a Use*-only `Program.cs` would
-    // silently fail the prefilter and never get re-parsed without this.
-    // Found via a PR6 test failure, same as PR4's TS_MARKERS gap.
+    // `.Use` middleware calls (`app.UseCors()`, `app.UseMiddleware<T>()`)
+    // carry none of the markers above, so a `Program.cs` that only registers
+    // middleware would fail the prefilter without this one.
     ".Use",
 ];
 
@@ -68,15 +53,15 @@ fn markers_for(language: LanguageId) -> &'static [&'static str] {
 }
 
 /// True if `source` contains at least one of `language`'s markers — the
-/// gate that keeps a framework-free file from ever running the pass (D2).
+/// gate that keeps a framework-free file from ever running the pass.
 pub(crate) fn has_marker(source: &str, language: LanguageId) -> bool {
     markers_for(language).iter().any(|m| source.contains(m))
 }
 
-/// The recognition pass entry point (design "Data Flow"). Appends
+/// The recognition pass entry point. Appends
 /// framework-level edges to `analysis.relationships` and sets `roles` on
 /// matching `analysis.symbols` entries; never removes or mutates an
-/// existing edge or symbol. `tree` is the file's own parse (PERF-4), so the
+/// existing edge or symbol. `tree` is the file's own parse, so the
 /// pass never re-parses. The marker prefilter returns before `tree` is read
 /// for a file with no marker.
 pub fn recognize(source: &str, tree: &Tree, language: LanguageId, analysis: &mut FileAnalysis) {
@@ -92,7 +77,7 @@ pub fn recognize(source: &str, tree: &Tree, language: LanguageId, analysis: &mut
     }
 }
 
-/// D6: framework-level kinds are answered here before falling through to a
+/// framework-level kinds are answered here before falling through to a
 /// language analyzer's own table (`languages::kind_matches` consults this
 /// first). `None` means "not a framework kind" — the caller falls through
 /// to the per-analyzer table; neither analyzer's existing table changes.
@@ -119,7 +104,7 @@ pub fn kind_matches(kind: RelationshipKind, sym: SymbolKind) -> Option<bool> {
     }
 }
 
-/// One resolved name inside a `MetaKey` (D14) — an array element, or the
+/// One resolved name inside a `MetaKey` — an array element, or the
 /// single value of a non-array key.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct MetaEntry {
@@ -128,20 +113,20 @@ pub(crate) struct MetaEntry {
 }
 
 /// One key of an object literal walked by `object_literal_entries`, plus
-/// every name `entry_name` could resolve from its value (D14).
+/// every name `entry_name` could resolve from its value.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct MetaKey {
     pub(crate) key: String,
     pub(crate) entries: Vec<MetaEntry>,
 }
 
-/// D14: walks *any* TypeScript/JavaScript object literal `node` and returns
+/// walks *any* TypeScript/JavaScript object literal `node` and returns
 /// one `MetaKey` per `pair`. An array-valued pair yields one entry per
 /// resolvable array element; a non-array-valued pair yields a single
 /// one-entry `MetaKey` (so a route object's `path`/`component` come back in
 /// the same shape as `@Component({ providers: [...] })`'s `providers`).
 /// Reused as-is by Angular's `@Component`/`@NgModule` metadata and route
-/// config arrays (PR4) — the only difference between them is what encloses
+/// config arrays — the only difference between them is what encloses
 /// the object literal, not the object literal's own shape.
 pub(crate) fn object_literal_entries(node: Node, source: &[u8]) -> Vec<MetaKey> {
     let mut cursor = node.walk();
@@ -178,14 +163,14 @@ fn pair_key_text(key_node: Node, source: &[u8]) -> Option<String> {
     }
 }
 
-/// D14's entry-name resolution, applied to one array element or one
+/// entry-name resolution, applied to one array element or one
 /// non-array value: bare identifier as-is; a member expression's last
 /// segment; `new X()` -> `X`; an object literal with a `useClass`/
 /// `useExisting`/`useFactory` key -> that value's resolved name, else its
 /// `provide` value's resolved name; a string literal (route `path`) with
 /// its quotes stripped; one level of `(...)` unwrapped. Anything else (an
 /// arrow function, a spread, ...) resolves to `None` rather than a guess —
-/// `loadComponent`'s arrow-function shape is Angular-specific (PR4), not
+/// `loadComponent`'s arrow-function shape is Angular-specific, not
 /// this generic walker's job.
 fn entry_name(node: Node, source: &[u8]) -> Option<MetaEntry> {
     let span = span_of(node);
@@ -217,7 +202,7 @@ fn entry_name(node: Node, source: &[u8]) -> Option<MetaEntry> {
 }
 
 /// The `{ provide, useClass }`/`{ provide, useExisting }`/`{ provide,
-/// useFactory }` shape (D14): the resolved name of whichever of those three
+/// useFactory }` shape: the resolved name of whichever of those three
 /// keys is present, falling back to `provide`'s own resolved name.
 fn object_provider_name(node: Node, source: &[u8], span: SourceSpan) -> Option<MetaEntry> {
     let mut cursor = node.walk();
@@ -245,11 +230,7 @@ fn find_pair_value_name(pairs: &[Node], key: &str, source: &[u8]) -> Option<Stri
     })
 }
 
-/// D8: a decorator/attribute name matcher. PR3 scaffolds the type with the
-/// one piece every future catalogue entry needs (a literal name); PR4-6 add
-/// argument-slot predicates as they're actually needed by a real pattern —
-/// speculative slots now would be unused width no catalogue has asked for.
-#[allow(dead_code)]
+/// Matches a decorator or attribute by its literal name.
 pub(crate) struct AttrPattern {
     pub(crate) name: &'static str,
 }
@@ -257,22 +238,6 @@ pub(crate) struct AttrPattern {
 impl AttrPattern {
     pub(crate) fn matches(&self, decorator_name: &str) -> bool {
         self.name == decorator_name
-    }
-}
-
-/// D8/D9: a call-shape matcher — method name plus a minimum type-argument
-/// count. D9: the receiver expression is never part of the match (an
-/// untyped local like `app`/`services` isn't a type the indexer can check);
-/// shape (here: type-argument count) is the discriminator instead.
-#[allow(dead_code)]
-pub(crate) struct CallPattern {
-    pub(crate) name: &'static str,
-    pub(crate) min_type_args: usize,
-}
-
-impl CallPattern {
-    pub(crate) fn matches(&self, method_name: &str, type_arg_count: usize) -> bool {
-        self.name == method_name && type_arg_count >= self.min_type_args
     }
 }
 
@@ -296,14 +261,14 @@ mod tests {
     }
 
     fn parse_ts(source: &str) -> Tree {
-        let mut parser = crate::languages::new_parser();
+        let mut parser = tree_sitter::Parser::new();
         parser
             .set_language(&tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into())
             .unwrap();
         parser.parse(source, None).unwrap()
     }
 
-    // --- kind_matches (task 3.10) -----------------------------------------
+    // --- kind_matches -----------------------------------------
 
     #[test]
     fn kind_matches_table_sweep_for_all_five_framework_kinds() {
@@ -392,7 +357,7 @@ mod tests {
         }
     }
 
-    /// Both analyzers' PR2 `kind_matches` sweeps still pass unchanged —
+    /// Both analyzers' `kind_matches` sweeps still pass unchanged —
     /// enforced by `typescript.rs`'s and `csharp.rs`'s own existing tests;
     /// re-run here through `cargo test -p codekurve-analysis frameworks`'s
     /// sibling `typescript`/`csharp` filters isn't needed, this test only
@@ -404,7 +369,7 @@ mod tests {
         }
     }
 
-    // --- marker prefilter (task 3.11) --------------------------------------
+    // --- marker prefilter --------------------------------------
 
     #[test]
     fn marker_prefilter_never_parses_a_file_with_no_marker() {
@@ -443,7 +408,7 @@ mod tests {
         );
     }
 
-    // --- PERF-4: one parse per file ------------------------------------------
+    // --- one parse per file ------------------------------------------
 
     /// C# files that hit the broad `CS_MARKERS` (`[ApiController]`, `.Use`,
     /// `.Add`) go through the framework pass; the whole pipeline must still
@@ -463,7 +428,7 @@ mod tests {
         }
     }
 
-    // --- object_literal_entries (task 3.12) --------------------------------
+    // --- object_literal_entries --------------------------------
 
     #[test]
     fn object_literal_entries_resolves_every_shape() {
@@ -498,7 +463,7 @@ const x = {
         assert_eq!(names, vec!["ModA", "ModB", "ModC"]);
     }
 
-    // --- pattern matchers (D8/D9) -------------------------------------------
+    // --- pattern matchers -------------------------------------------
 
     #[test]
     fn attr_pattern_matches_by_literal_name_only() {
@@ -507,31 +472,14 @@ const x = {
         assert!(!pattern.matches("Injectable"));
     }
 
-    #[test]
-    fn call_pattern_matches_by_name_and_minimum_type_arg_count() {
-        let pattern = CallPattern {
-            name: "AddScoped",
-            min_type_args: 2,
-        };
-        assert!(pattern.matches("AddScoped", 2));
-        assert!(pattern.matches("AddScoped", 3));
-        assert!(!pattern.matches("AddScoped", 1));
-        assert!(!pattern.matches("AddSingleton", 2));
-    }
+    // --- empty-catalogue regression guard -----------------------
 
-    // --- empty-catalogue regression guard (task 3.13) -----------------------
-
-    /// Every phase-2/5 fixture that predates the Angular/.NET catalogues,
-    /// run through the real `extract::analyze` entry point (which now calls
-    /// `recognize` internally, task 3.5) — zero framework edges and zero
-    /// roles on every one of them, since none of them use a recognized
-    /// pattern. `fixtures/angular/` and `fixtures/dotnet/` (PR7, task 7.1-7.3)
-    /// are deliberately excluded: those fixtures exist specifically to
-    /// exercise the now-real catalogues and are asserted non-empty by
-    /// `angular_graph.rs`/`dotnet_graph.rs` instead — a plain "zero
-    /// catalogues" test would no longer be true of them by the time PR7
-    /// landed, so this guard's scope narrows to what it can still honestly
-    /// claim rather than special-casing every future fixture forever.
+    /// Every fixture that predates the Angular and .NET catalogues, run through
+    /// the real `extract::analyze` entry point (which calls `recognize`), has
+    /// zero framework edges and zero roles, since none of them use a recognized
+    /// pattern. `fixtures/angular/` and `fixtures/dotnet/` are excluded: those
+    /// fixtures exercise the catalogues and are asserted non-empty by
+    /// `angular_graph.rs` and `dotnet_graph.rs` instead.
     #[test]
     fn empty_catalogues_produce_zero_framework_edges_on_every_fixture() {
         let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -596,28 +544,17 @@ const x = {
         )
     }
 
-    // --- static grep check (task 3.14) --------------------------------------
+    // --- static grep check --------------------------------------
 
     /// No file under `languages/` contains any marker string from this
-    /// module's own catalogue (following `scripts/check_licensing.py`'s
-    /// grep-based-check precedent, same as typescript.rs's task 2.8 check).
+    /// module's own catalogue.
     /// Comments and the `#[cfg(test)]` module are stripped first — both
     /// analyzers legitimately use realistic names (`HttpGet`, ...) as
     /// generic, framework-blind extraction examples in doc comments/tests;
     /// this check is about branching logic, not illustrative fixtures.
     #[test]
     fn no_frameworks_marker_leaks_into_languages_module() {
-        for (path, contents) in [
-            (
-                "src/languages/typescript.rs",
-                include_str!("../languages/typescript.rs"),
-            ),
-            (
-                "src/languages/csharp.rs",
-                include_str!("../languages/csharp.rs"),
-            ),
-        ] {
-            let production_code = production_code_only(contents);
+        for (path, production_code) in crate::languages::production_sources() {
             for marker in TS_MARKERS.iter().chain(CS_MARKERS.iter()) {
                 assert!(
                     !production_code.contains(marker),
@@ -625,15 +562,5 @@ const x = {
                 );
             }
         }
-    }
-
-    /// Drops everything from `#[cfg(test)]` onward and every `//`/`///`
-    /// comment (mirrors `typescript.rs`'s task 2.8 helper).
-    fn production_code_only(src: &str) -> String {
-        let code = src.split("#[cfg(test)]").next().unwrap_or(src);
-        code.lines()
-            .map(|line| line.split("//").next().unwrap_or(""))
-            .collect::<Vec<_>>()
-            .join("\n")
     }
 }

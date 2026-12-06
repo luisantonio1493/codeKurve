@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-codekurve = { path = "../codekurve" }
-codekurve-core = { path = "../codekurve-core" }
-ratatui = { workspace = true }
-crossterm = { workspace = true }
+codekurve.workspace = true
+codekurve-core.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true

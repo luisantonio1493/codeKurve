@@ -1,13 +1,12 @@
-//! Minimal hand-rolled argument parsing. ponytail: no `clap` while the surface
-//! is this small (§12 lists clap for when the command set grows in Phase 2+).
+//! Minimal hand-rolled argument parsing. No `clap` while the surface is this
+//! small.
 
 use std::path::PathBuf;
 
-/// Parsed positional arguments and flags. Pre-PR5b commands only ever read
-/// `positionals`/`root`; the graph-query commands (§27.2) additionally read
+/// Parsed positional arguments and flags. Most commands only read
+/// `positionals`/`root`; the graph-query commands additionally read
 /// `min_confidence`/`json`/`symbol_id`/`symbol_name`/`limit`/`offset`,
-/// `trace`/`impact` (PR5b-2) also read `depth`, and `watch` (PR6) reads
-/// `debounce_ms`.
+/// `trace`/`impact` also read `depth`, and `watch` reads `debounce_ms`.
 pub struct Args {
     pub positionals: Vec<String>,
     pub root: PathBuf,

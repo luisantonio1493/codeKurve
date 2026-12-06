@@ -1,4 +1,4 @@
-//! IDX-9: `.tsx` files must parse with the TSX grammar. The plain TypeScript
+//! `.tsx` files must parse with the TSX grammar. The plain TypeScript
 //! grammar turns JSX into ERROR nodes and loses the symbols around it.
 
 use codekurve_analysis::extract;
@@ -57,7 +57,7 @@ fn tsx_function_component_is_a_function_symbol() {
 
 /// Plain `.ts` keeps the TypeScript grammar: TSX would read `<T,>` as a JSX
 /// tag and change how the file parses. Pins today's symbols for `.ts`; the
-/// generic arrow `f` is not extracted by the analyzer before or after IDX-9.
+/// generic arrow `f` is not extracted by the analyzer before or after .
 #[test]
 fn ts_generic_arrow_keeps_plain_typescript_grammar() {
     let source = "const f = <T,>(x: T) => x;\nexport function after() { return 1; }\n";

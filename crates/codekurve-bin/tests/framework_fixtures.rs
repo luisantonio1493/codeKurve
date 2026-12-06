@@ -1,4 +1,4 @@
-//! PR7 (tasks.md 7.8-7.10, 7.14): full CLI round-trip (`init` -> `index` ->
+//! Full CLI round-trip (`init` -> `index` ->
 //! `search` -> `symbol` -> `trace`/`impact`) over the real `fixtures/angular/`
 //! and `fixtures/dotnet/` trees, copied into a scratch project root. Proves
 //! recognized roles surface through `symbol` and that framework edges are
@@ -34,7 +34,7 @@ fn repo_fixture(rel: &str) -> std::path::PathBuf {
         .join(rel)
 }
 
-/// Task 7.10: `index` -> trace a route -> component -> injected-service path
+/// `index` -> trace a route -> component -> injected-service path
 /// on the Angular fixture; `symbol` surfaces every recognized role.
 #[test]
 fn angular_fixture_end_to_end_cli_round_trip() {
@@ -104,7 +104,7 @@ fn angular_fixture_end_to_end_cli_round_trip() {
         .success();
 }
 
-/// Task 7.8: the .NET controller variant — route -> DI registration ->
+/// The .NET controller variant — route -> DI registration ->
 /// data layer, traceable through `trace`/`symbol`.
 #[test]
 fn dotnet_controller_fixture_end_to_end_cli_round_trip() {
@@ -167,7 +167,7 @@ fn dotnet_controller_fixture_end_to_end_cli_round_trip() {
         .success();
 }
 
-/// Task 7.9: the .NET minimal-API variant traces the same shape as the
+/// The .NET minimal-API variant traces the same shape as the
 /// controller variant, via `Program`'s `MapGet` handler edge instead of an
 /// `[HttpGet]` attribute.
 #[test]

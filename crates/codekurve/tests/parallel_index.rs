@@ -1,4 +1,4 @@
-//! PERF-1 guard: a full index must produce the same symbols and relationships
+//! Guard for parallel indexing: a full index must produce the same symbols and relationships
 //! no matter how its files are scheduled. The same project indexed twice (in
 //! two different directories) must yield identical sets, and the cross-file
 //! `inherits` and `imports` edges must all resolve to their targets.

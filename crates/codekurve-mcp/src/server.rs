@@ -1,6 +1,6 @@
-//! [`CodeKurve`] — the `rmcp` [`ServerHandler`]. The tool bodies live in
-//! [`crate::tools`]; this module only wires `get_info` and the
-//! `#[tool_handler]` glue rmcp's macros need (design "Server Bootstrap").
+//! [`CodeKurve`], the `rmcp` [`ServerHandler`]. The tool bodies live in
+//! [`crate::tools`]; this module wires `get_info`, the reindex gate and the
+//! `#[tool_handler]` glue rmcp's macros need.
 
 use std::any::Any;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -9,21 +9,21 @@ use codekurve::query::Session;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::model::{
-    CallToolRequestMethod, CallToolRequestParams, CallToolResult, ListToolsResult,
-    PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerInfo,
+    CallToolRequestMethod, CallToolRequestParams, CallToolResponse, CallToolResult,
+    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::{tool_handler, ErrorData as McpError, RoleServer, ServerHandler};
 
-/// The one tool `codekurve_reindex` gates on (spec "reindex Gated Off by
-/// Default") — `#[tool_router]` in `tools.rs` registers it unconditionally
-/// (a compile-time list); the runtime gate lives entirely in this module's
-/// `list_tools`/`call_tool` overrides below.
+/// The one tool the reindex gate applies to. `#[tool_router]` in
+/// `tools/mod.rs` registers it unconditionally (a compile-time list); the
+/// runtime gate lives entirely in this module's `list_tools`/`call_tool`
+/// overrides below.
 const REINDEX_TOOL_NAME: &str = "codekurve_reindex";
 
-/// One project root's session plus the reindex gate (design "Concurrency"):
-/// `std::sync::Mutex`, never held across an `.await`. Tool bodies never lock
-/// it directly; they go through [`CodeKurve::blocking`].
+/// One project root's session plus the reindex gate. The session sits behind a
+/// `std::sync::Mutex` that is never held across an `.await`. Tool bodies never
+/// lock it directly; they go through [`CodeKurve::blocking`].
 pub struct CodeKurve {
     pub(crate) session: Arc<Mutex<Session>>,
     pub(crate) allow_reindex: bool,
@@ -131,9 +131,9 @@ fn panic_message(payload: Box<dyn Any + Send>) -> String {
 
 #[tool_handler]
 impl ServerHandler for CodeKurve {
-    /// Overrides `#[tool_handler]`'s generated `list_tools` (task 6.4): same
-    /// full list `tools::CodeKurve::tool_router()` builds, minus
-    /// `codekurve_reindex` when `allow_reindex` is off.
+    /// Overrides `#[tool_handler]`'s generated `list_tools`: the full list
+    /// `tools::CodeKurve::tool_router()` builds, minus `codekurve_reindex`
+    /// when `allow_reindex` is off.
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
@@ -143,23 +143,18 @@ impl ServerHandler for CodeKurve {
         if !self.allow_reindex {
             tools.retain(|tool| tool.name != REINDEX_TOOL_NAME);
         }
-        Ok(ListToolsResult {
-            tools,
-            meta: None,
-            next_cursor: None,
-        })
+        Ok(ListToolsResult::with_all_items(tools))
     }
 
-    /// Overrides `#[tool_handler]`'s generated `call_tool` (task 6.4): a
-    /// disabled `codekurve_reindex` fails exactly like calling any other
-    /// unregistered tool name (`METHOD_NOT_FOUND`), not a distinct
-    /// "forbidden" shape — spec requires it fail "as an unknown tool".
+    /// Overrides `#[tool_handler]`'s generated `call_tool`. A disabled
+    /// `codekurve_reindex` fails exactly like any other unregistered tool name
+    /// (`METHOD_NOT_FOUND`), so clients cannot tell it from an unknown tool.
     /// Every other tool name delegates unchanged to the generated dispatch.
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
+    ) -> Result<CallToolResponse, McpError> {
         if request.name == REINDEX_TOOL_NAME && !self.allow_reindex {
             return Err(McpError::method_not_found::<CallToolRequestMethod>());
         }
@@ -168,8 +163,8 @@ impl ServerHandler for CodeKurve {
         self.router.call(tcc).await
     }
 
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_protocol_version(ProtocolVersion::V_2024_11_05)
             .with_instructions(
                 "CodeKurve exposes the project's code graph over MCP. Query before broad \

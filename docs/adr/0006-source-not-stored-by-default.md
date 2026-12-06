@@ -3,7 +3,6 @@
 ## Context
 
 The index stores symbol/relationship metadata, not a copy of the codebase.
-See CODEKURVE_MASTER_PLAN.md §25 (source snippets without duplicating code).
 
 ## Decision
 
@@ -25,11 +24,10 @@ longer matches.
 ## Consequences
 
 - Query latency depends on a disk read + span extraction, not a DB blob
-  fetch — acceptable for a local tool (§5.9 requires measurement before
-  performance claims).
-- A future opt-in `[index] store_source = true` config may be added for
-  portable/offline index use cases, but is explicitly out of scope for the
-  MVP.
+  fetch — acceptable for a local tool. Performance claims must be measured
+  (see `docs/PERFORMANCE.md`).
+- The `[index] store_source` config key exists, defaults to `false`, and is not
+  read by the indexer, so source is never stored.
 - Reduces risk of leaking full source contents through the index file
   itself if it is copied or shared.
 

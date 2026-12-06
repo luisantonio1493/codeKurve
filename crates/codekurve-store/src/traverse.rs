@@ -1,13 +1,13 @@
 //! Bounded graph traversal over `relationships` edges: `bfs` is a
-//! hand-rolled breadth-first search — no petgraph (design §50.1) — that asks
-//! a [`Neighbors`] source for each visited node's edges. Production uses
+//! hand-rolled breadth-first search, with no graph crate, that asks a
+//! [`Neighbors`] source for each visited node's edges. Production uses
 //! [`LazyAdjacency`] (one indexed lookup per visited node, so cost follows
-//! the caps, not the project size); [`load_adjacency`] builds the same graph
-//! eagerly and is kept as the reference the lazy source is tested against. `trace`
-//! (a target is given) finds the shortest path within a depth/node/edge/time
-//! budget; `impact` (no target) explores everything reachable within the
-//! same budget. Every cap that fires sets `truncated` + a reason — nothing
-//! is ever silently incomplete (§26.4/§50.3).
+//! the caps, not the project size). [`load_adjacency`] builds the same graph
+//! eagerly and serves as the reference the lazy source is tested against.
+//! `trace` (a target is given) finds the shortest path within a
+//! depth/node/edge/time budget. `impact` (no target) explores everything
+//! reachable within the same budget. Every cap that fires sets `truncated`
+//! and a reason, so a result is never silently incomplete.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
@@ -18,10 +18,10 @@ use rusqlite::{params, Connection};
 use crate::error::Result;
 use crate::repo::confidence_rank;
 
-/// One edge out of (or, under `load_adjacency(reverse = true)`, into) a node
-/// — a display-model string triple, matching `StoredSymbol`/
-/// `StoredRelationship`'s convention (`repo.rs`) rather than re-parsing back
-/// into the `RelationshipKind`/`Confidence`/`Provenance` enums.
+/// One edge out of (or, under `load_adjacency(reverse = true)`, into) a node.
+/// It is a display-model string tuple, matching `StoredRelationship`, rather
+/// than the `RelationshipKind`, `Confidence` and `Provenance` enums re-parsed
+/// from storage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edge {
     pub neighbor_symbol_id: String,
@@ -175,11 +175,10 @@ pub struct BfsOutcome {
     pub truncated_reason: Option<TruncationReason>,
 }
 
-/// Bounded BFS over `adjacency` (see [`Neighbors`]). `target`
-/// requests a shortest path (`trace`, returns early once found); `None`
-/// explores everything reachable up to the caps (`impact`).
-/// `allowed_kinds`/`min_confidence`, when given, filter which edges may be
-/// followed at all (§26.4/§27.2).
+/// Bounded BFS over `adjacency` (see [`Neighbors`]). `target` requests a
+/// shortest path (`trace`, which returns early once found). `None` explores
+/// everything reachable up to the caps (`impact`). `allowed_kinds` and
+/// `min_confidence`, when given, filter which edges may be followed at all.
 pub fn bfs(
     mut adjacency: impl Neighbors,
     start: &str,
@@ -190,17 +189,16 @@ pub fn bfs(
 ) -> Result<BfsOutcome> {
     let started_at = Instant::now();
     let mut visited: HashSet<String> = HashSet::new();
-    let mut queue: VecDeque<String> = VecDeque::new();
+    // Each queued node carries its depth, so no separate depth map is needed.
+    let mut queue: VecDeque<(String, u32)> = VecDeque::new();
     let mut reached: Vec<Reached> = Vec::new();
     let mut predecessor: HashMap<String, (String, Edge)> = HashMap::new();
-    let mut depths: HashMap<String, u32> = HashMap::new();
     let mut edges_examined: usize = 0;
     let mut depth_capped = false;
     let mut truncated_reason: Option<TruncationReason> = None;
 
     visited.insert(start.to_string());
-    depths.insert(start.to_string(), 0);
-    queue.push_back(start.to_string());
+    queue.push_back((start.to_string(), 0));
     reached.push(Reached {
         symbol_id: start.to_string(),
         depth: 0,
@@ -217,8 +215,7 @@ pub fn bfs(
         });
     }
 
-    'bfs: while let Some(node) = queue.pop_front() {
-        let depth = depths[&node];
+    'bfs: while let Some((node, depth)) = queue.pop_front() {
         let edges = adjacency.neighbors(&node)?;
         if depth >= caps.max_depth {
             if !edges.is_empty() {
@@ -257,7 +254,6 @@ pub fn bfs(
 
             visited.insert(edge.neighbor_symbol_id.clone());
             let next_depth = depth + 1;
-            depths.insert(edge.neighbor_symbol_id.clone(), next_depth);
             predecessor.insert(
                 edge.neighbor_symbol_id.clone(),
                 (node.clone(), edge.clone()),
@@ -279,7 +275,7 @@ pub fn bfs(
                 });
             }
 
-            queue.push_back(edge.neighbor_symbol_id.clone());
+            queue.push_back((edge.neighbor_symbol_id.clone(), next_depth));
         }
     }
 
@@ -339,8 +335,7 @@ mod tests {
         }
     }
 
-    /// Spec scenario "Path found within depth": A -> B via 2 `calls` edges,
-    /// depth=5 finds it, `truncated:false`.
+    /// A -> B via 2 `calls` edges; depth=5 finds it, `truncated:false`.
     #[test]
     fn path_found_within_depth() {
         let mut adjacency: HashMap<String, Vec<Edge>> = HashMap::new();
@@ -360,8 +355,7 @@ mod tests {
         assert_eq!(outcome.truncated_reason, None);
     }
 
-    /// Spec scenario "Depth limit exceeded": shortest path is 6 hops,
-    /// depth=3 -> no path, `truncated:true reason:max_depth`.
+    /// Shortest path is 6 hops; depth=3 gives no path, `truncated:true reason:max_depth`.
     #[test]
     fn depth_limit_exceeded() {
         let mut adjacency: HashMap<String, Vec<Edge>> = HashMap::new();
@@ -379,8 +373,8 @@ mod tests {
         assert_eq!(outcome.truncated_reason, Some(TruncationReason::MaxDepth));
     }
 
-    /// Spec scenario "Impact truncation": reverse graph exceeds max-nodes ->
-    /// `truncated:true` + partial results, never silently incomplete.
+    /// Reverse graph exceeds max-nodes: `truncated:true` with partial results,
+    /// never silently incomplete.
     #[test]
     fn reverse_impact_truncation() {
         let mut adjacency: HashMap<String, Vec<Edge>> = HashMap::new();
@@ -604,8 +598,8 @@ mod tests {
         assert_eq!(compared, 2 * 4 * 2 * 4 * 2);
     }
 
-    /// QRY-2, adapted to `LazyAdjacency`: a single node's edges come straight
-    /// from the database, with no full-graph load in between.
+    /// A single node's edges come straight from the database through
+    /// `LazyAdjacency`, with no full-graph load in between.
     #[test]
     fn lazy_adjacency_answers_a_single_node() {
         let mut conn = db::open_in_memory().unwrap();
