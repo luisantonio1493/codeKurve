@@ -1,5 +1,4 @@
-//! Connection setup. Applies the PRAGMAs from CODEKURVE_MASTER_PLAN.md §24.1
-//! and runs migrations on open.
+//! Connection setup: applies the connection PRAGMAs and runs migrations on open.
 
 use std::path::Path;
 
@@ -100,7 +99,7 @@ pub fn refresh_planner_stats(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Whether this SQLite build supports FTS5 (surfaced by `doctor`, §24.1).
+/// Whether this SQLite build supports FTS5 (reported by `doctor`).
 pub fn has_fts5(conn: &Connection) -> bool {
     conn.execute_batch(
         "CREATE VIRTUAL TABLE temp.__fts5_probe USING fts5(x);

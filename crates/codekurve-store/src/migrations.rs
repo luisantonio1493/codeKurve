@@ -1,14 +1,14 @@
-//! Numbered, forward-only schema migrations (CODEKURVE_MASTER_PLAN.md §24.5).
-//! Migration 0001 creates only the tables the Phase 1 vertical slice needs;
-//! relationships, diagnostics, and run tracking arrive in later phases.
+//! Numbered, forward-only schema migrations. Each migration runs in its own
+//! transaction and is recorded in `schema_migrations`.
 
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
 
 use crate::error::{Error, Result};
 
 /// Schema version applied by this build.
 pub const SCHEMA_VERSION: i64 = 7;
 
+/// Creates projects, files, symbols and the symbol full-text index.
 const MIGRATION_0001: &str = r#"
 CREATE TABLE projects (
     id TEXT PRIMARY KEY,
@@ -73,10 +73,10 @@ CREATE VIRTUAL TABLE symbols_fts USING fts5(
 );
 "#;
 
-/// Migration 0002 (CODEKURVE_MASTER_PLAN.md §24.2/§24.4): the relationship
-/// graph tables. Purely additive — no ALTER on any 0001 table; `Contains`
-/// (parent/child) travels as a relationship row, not a `symbols` column
-/// (design decision, keeps the index disposable and reindex-safe).
+/// Migration 0002: the relationship graph tables. Purely additive, with no
+/// ALTER on any 0001 table. `Contains` (parent and child) travels as a
+/// relationship row, not a `symbols` column, which keeps the index disposable
+/// and safe to reindex.
 const MIGRATION_0002: &str = r#"
 CREATE TABLE relationships (
     id TEXT PRIMARY KEY,
@@ -121,13 +121,12 @@ CREATE INDEX idx_relationships_project_kind ON relationships(project_id, kind);
 CREATE INDEX idx_unresolved_project_target ON unresolved_references(project_id, target_text);
 "#;
 
-/// Migration 0003 (Phase 3 design "Migration 0003"): additive
-/// `files.content_hash`/`modified_ns` for the change-detection engine, plus
-/// the new `index_state` freshness table. Also wipes every project-data
-/// table: ids move from `DefaultHasher` to BLAKE3 and `symbol_key` gains a
-/// `signature_fingerprint` component, so every previously stored id/key is
-/// invalid — this forces the one honest full reindex under the new scheme
-/// instead of leaving corrupt-but-queryable rows around.
+/// Migration 0003: additive `files.content_hash` and `files.modified_ns` for
+/// the change-detection engine, plus the `index_state` freshness table. It
+/// also wipes every project-data table. Ids move from `DefaultHasher` to BLAKE3
+/// and `symbol_key` gains a `signature_fingerprint` component, so every stored
+/// id and key is invalid. The wipe forces one full reindex under the new scheme
+/// instead of leaving corrupt-but-queryable rows behind.
 const MIGRATION_0003: &str = r#"
 ALTER TABLE files ADD COLUMN content_hash TEXT;
 ALTER TABLE files ADD COLUMN modified_ns INTEGER;
@@ -147,11 +146,10 @@ DELETE FROM files;
 DELETE FROM projects;
 "#;
 
-/// Migration 0004 (Phase 5 PR1, design "Migration 0004"): additive
-/// `visibility`/`is_partial`/`is_record` columns for the language-neutral
-/// `Visibility` enum and the C# `partial`/`record` modifiers. Unlike 0003,
-/// this is **not** a wipe: none of the three columns participates in
-/// `symbol_key`, so no existing symbol id changes and a reindex is not
+/// Migration 0004: additive `visibility`, `is_partial` and `is_record` columns
+/// for the language-neutral `Visibility` enum and the C# `partial` and `record`
+/// modifiers. Unlike 0003 this is not a wipe. None of the three columns takes
+/// part in `symbol_key`, so no existing symbol id changes and no reindex is
 /// forced.
 const MIGRATION_0004: &str = r#"
 ALTER TABLE symbols ADD COLUMN visibility TEXT NOT NULL DEFAULT 'default';
@@ -159,40 +157,46 @@ ALTER TABLE symbols ADD COLUMN is_partial INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE symbols ADD COLUMN is_record INTEGER NOT NULL DEFAULT 0;
 "#;
 
-/// Migration 0005 (Phase 7 PR1, design "Model and Storage Changes"):
-/// additive `symbols.roles` column for the comma-joined `FrameworkRole`
-/// tag list. Like 0004, this is **not** a wipe: `roles` never participates
-/// in `symbol_key`, so no existing symbol id changes and a reindex is not
-/// forced.
+/// Migration 0005: additive `symbols.roles`, the comma-joined `FrameworkRole`
+/// tag list. Not a wipe, for the same reason as 0004: `roles` never takes part
+/// in `symbol_key`.
 const MIGRATION_0005: &str = r#"
 ALTER TABLE symbols ADD COLUMN roles TEXT NOT NULL DEFAULT '';
 "#;
 
-/// Migration 0006: additive `projects.analyzer_version` — the `codekurve`
-/// binary version that last fully indexed this project. NULL on every row
-/// migrated from an earlier schema (a legacy index never recorded one),
-/// which `commands::index`/`watch::reconcile` read as "stale, force one
-/// full reindex" — the same signal a real version mismatch produces. Not a
-/// wipe: nothing here changes any existing symbol/relationship id, so no
-/// reindex is forced by the migration itself, only by that stale-version
-/// read.
+/// Migration 0006: additive `projects.analyzer_version`, the `codekurve` binary
+/// version that last fully indexed the project. Rows migrated from an earlier
+/// schema stay NULL, because a legacy index never recorded a version. The index
+/// commands read NULL as stale and force one full reindex, the same signal a
+/// real version mismatch produces. The migration itself changes no existing id.
 const MIGRATION_0006: &str = r#"
 ALTER TABLE projects ADD COLUMN analyzer_version TEXT;
 "#;
 
-/// Migration 0007 (Phase 4 QRY-7): indexes for the per-file and per-symbol
-/// lookups that the 0002 indexes do not cover — relationship/unresolved
-/// rows by `source_file_id` (reindex deletes, file scoping), unresolved rows
-/// by `source_symbol_id`. Purely additive: no table is rewritten and no row
-/// changes. Project-prefixed `(project_id, target|source, kind)` composites
-/// are deliberately not created: on a real 350-file C# project the traversal
-/// queries never chose them (they pin the per-symbol indexes) while the
-/// five-index set added +15 MB of database and +29% index time.
+/// Migration 0007: indexes for the per-file and per-symbol lookups that the
+/// 0002 indexes do not cover. These are relationship and unresolved rows by
+/// `source_file_id` (reindex deletes and file scoping), and unresolved rows by
+/// `source_symbol_id`. Purely additive: no table is rewritten and no row
+/// changes. Project-prefixed `(project_id, target|source, kind)` composites are
+/// deliberately not created. On a real 350-file C# project the traversal
+/// queries never chose them, and they pinned the per-symbol indexes, while the
+/// five-index set added 15 MB and 29% index time.
 const MIGRATION_0007: &str = r#"
 CREATE INDEX IF NOT EXISTS idx_relationships_source_file ON relationships(source_file_id);
 CREATE INDEX IF NOT EXISTS idx_unresolved_source_file ON unresolved_references(source_file_id);
 CREATE INDEX IF NOT EXISTS idx_unresolved_source_symbol ON unresolved_references(source_symbol_id);
 "#;
+
+/// Every migration in version order, keyed by the version it produces.
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, MIGRATION_0001),
+    (2, MIGRATION_0002),
+    (3, MIGRATION_0003),
+    (4, MIGRATION_0004),
+    (5, MIGRATION_0005),
+    (6, MIGRATION_0006),
+    (7, MIGRATION_0007),
+];
 
 /// Apply all pending migrations. Idempotent: already-applied versions are
 /// skipped.
@@ -204,94 +208,22 @@ pub fn apply(conn: &Connection) -> Result<()> {
         );",
     )?;
 
-    let current: i64 = conn.query_row(
-        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
-        [],
-        |row| row.get(0),
-    )?;
-
-    if current < 1 {
+    let current = current_version(conn)?;
+    for &(version, sql) in MIGRATIONS.iter().filter(|(version, _)| *version > current) {
         let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(MIGRATION_0001)
-            .map_err(|e| Error::Migration(format!("0001: {e}")))?;
+        tx.execute_batch(sql)
+            .map_err(|e| Error::Migration(format!("{version:04}: {e}")))?;
         tx.execute(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (1, datetime('now'))",
-            [],
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (?1, datetime('now'))",
+            params![version],
         )?;
         tx.commit()?;
     }
-
-    if current < 2 {
-        let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(MIGRATION_0002)
-            .map_err(|e| Error::Migration(format!("0002: {e}")))?;
-        tx.execute(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (2, datetime('now'))",
-            [],
-        )?;
-        tx.commit()?;
-    }
-
-    if current < 3 {
-        let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(MIGRATION_0003)
-            .map_err(|e| Error::Migration(format!("0003: {e}")))?;
-        tx.execute(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (3, datetime('now'))",
-            [],
-        )?;
-        tx.commit()?;
-    }
-
-    if current < 4 {
-        let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(MIGRATION_0004)
-            .map_err(|e| Error::Migration(format!("0004: {e}")))?;
-        tx.execute(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (4, datetime('now'))",
-            [],
-        )?;
-        tx.commit()?;
-    }
-
-    if current < 5 {
-        let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(MIGRATION_0005)
-            .map_err(|e| Error::Migration(format!("0005: {e}")))?;
-        tx.execute(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (5, datetime('now'))",
-            [],
-        )?;
-        tx.commit()?;
-    }
-
-    if current < 6 {
-        let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(MIGRATION_0006)
-            .map_err(|e| Error::Migration(format!("0006: {e}")))?;
-        tx.execute(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (6, datetime('now'))",
-            [],
-        )?;
-        tx.commit()?;
-    }
-
-    if current < 7 {
-        let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(MIGRATION_0007)
-            .map_err(|e| Error::Migration(format!("0007: {e}")))?;
-        tx.execute(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (7, datetime('now'))",
-            [],
-        )?;
-        tx.commit()?;
-    }
-
     Ok(())
 }
 
-/// The schema version currently applied to `conn` (0 if migrations never
-/// ran). Surfaced by `codekurve doctor` (§24.5).
+/// The schema version currently applied to `conn`, or 0 if migrations never
+/// ran. `codekurve doctor` reports it.
 pub fn current_version(conn: &Connection) -> Result<i64> {
     let version = conn.query_row(
         "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
@@ -306,10 +238,9 @@ mod tests {
     use super::*;
     use crate::db;
 
-    /// Spec scenario "Fresh database migration": a fresh DB ends at
-    /// `SCHEMA_VERSION` (7), the pre-existing relationship-graph tables
-    /// still exist, and Phase 3's `index_state` table (plus the
-    /// `files.content_hash`/`modified_ns` columns) is present.
+    /// A fresh DB ends at `SCHEMA_VERSION` (7), the relationship-graph tables
+    /// exist, and the `index_state` table (plus the `files.content_hash` and
+    /// `files.modified_ns` columns) is present.
     #[test]
     fn fresh_database_reaches_schema_version_7() {
         let conn = db::open_in_memory().unwrap();
@@ -358,7 +289,7 @@ mod tests {
     }
 
     /// Migrations must apply cleanly and idempotently on top of an
-    /// already-migrated database (forward-only, per §24.5).
+    /// already-migrated database (forward-only).
     #[test]
     fn migrations_apply_idempotently() {
         let conn = db::open_in_memory().unwrap();
@@ -368,9 +299,7 @@ mod tests {
         assert_eq!(current_version(&conn).unwrap(), 7);
     }
 
-    /// Phase 5 PR1 task 1.10 / symbol-index "Schema Migration 0004 ... Without
-    /// Wiping Data", scenario "Migration applies to a populated index without
-    /// wiping it": simulate a project indexed under `SCHEMA_VERSION = 3` (no
+    /// Migration 0004 applies to a populated index without wiping it: simulate a project indexed under `SCHEMA_VERSION = 3` (no
     /// `visibility`/`is_partial`/`is_record` columns), then apply migrations
     /// 0004+0005 (a single `apply()` call always drains every pending
     /// version) and assert every row and every `symbol_key`/`id` survives,
@@ -379,7 +308,7 @@ mod tests {
     fn migration_0004_applies_without_wiping_populated_v3_data() {
         let conn = db::open_in_memory().unwrap();
         // Roll the schema_migrations ledger back to "as if only 0001-0003
-        // had run" by dropping the three PR1 columns and downgrading the
+        // had run" by dropping the three new columns and downgrading the
         // recorded version — apply() then re-applies 0004 on real data.
         conn.execute_batch(
             "ALTER TABLE symbols DROP COLUMN visibility;
@@ -459,8 +388,7 @@ mod tests {
         assert_eq!(roles, "");
     }
 
-    /// Phase 7 PR1 task 1.8 / symbol-index "Schema Migration 0005 Adds
-    /// Role-Tag Storage Without Wiping Data": simulate a project indexed
+    /// Migration 0005 adds role-tag storage without wiping data: simulate a project indexed
     /// under `SCHEMA_VERSION = 4` (no `roles` column), then apply migration
     /// 0005 and assert every row and every `symbol_key`/`id` survives, with
     /// `roles` present and `''` for the pre-migration row.
@@ -526,7 +454,7 @@ mod tests {
         assert_eq!(roles, "");
     }
 
-    /// Phase 4 QRY-7 / S4: a database indexed under `SCHEMA_VERSION = 6`
+    /// A database indexed under `SCHEMA_VERSION = 6`
     /// upgrades to 7 with its relationship and unresolved-reference rows
     /// intact and gains the three query indexes from migration 0007.
     #[test]
@@ -599,7 +527,7 @@ mod tests {
             .join("\n")
     }
 
-    /// QRY-7 / S4: a relationships lookup by `source_file_id` uses the new
+    /// A relationships lookup by `source_file_id` uses the new
     /// index rather than scanning the table.
     #[test]
     fn relationships_by_source_file_uses_index() {
@@ -614,7 +542,7 @@ mod tests {
         );
     }
 
-    /// QRY-7 / S4: an unresolved-reference lookup by `source_symbol_id` uses
+    /// An unresolved-reference lookup by `source_symbol_id` uses
     /// the new index rather than scanning the table.
     #[test]
     fn unresolved_by_source_symbol_uses_index() {
