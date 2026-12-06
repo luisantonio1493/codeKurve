@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
 ### Changed
 
 - Analysis (C#): static calls (`Logger.Log()`) narrow to the named type, and among same-named types to the ones whose namespace the file sees through `using` or its own namespace. On a 350-file C# project, 153 `Logger.Log` calls went from two low edges each to one high edge to the right `Logger`; low call edges dropped from 465 to 159. CLI `--json` relationship rows now include `reason`
@@ -49,6 +51,8 @@ All notable changes to this project are documented here. Format follows
 - Match route-search text literally (escape `LIKE` wildcards); recover from a poisoned MCP session lock
 
 ## [0.3.0] - 2026-09-24
+
+Never tagged or published; these changes ship in 0.4.0.
 
 ### Fixed
 

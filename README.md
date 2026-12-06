@@ -13,7 +13,7 @@ CodeKurve is not a compiler, a language server, `ripgrep` or a version control
 system. It runs no server and nothing in the background, uses no embeddings or
 LLM-built graph, and never executes or modifies the code it analyzes.
 
-**Status:** experimental, version 0.3.0. Expect changes between releases.
+**Status:** experimental, version 0.4.0. Expect changes between releases.
 
 ## Install
 
@@ -38,7 +38,7 @@ SmartScreen may block it. To build locally instead (pinned to a release tag):
 
 ```powershell
 winget install Rustlang.Rustup
-cargo install --git https://github.com/luisantonio1493/codeKurve --tag v0.2.11 codekurve-bin
+cargo install --git https://github.com/luisantonio1493/codeKurve --tag v0.4.0 codekurve-bin
 ```
 
 Once installed, `codekurve update` re-runs the install script after you confirm.
