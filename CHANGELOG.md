@@ -7,6 +7,7 @@ All notable changes to this project are documented here. Format follows
 
 ### Changed
 
+- Analysis (C#): a call whose receiver type is known no longer binds exactly to a same-file method of another type (`systemConfig.GetSytemConfiguration()` inside a class with its own `GetSytemConfiguration`); it resolves across the project on the receiver's type
 - Index: the analysis fingerprint includes an analysis revision, bumped when analyzer output changes within a package version, so existing indexes are rebuilt once on the next run instead of keeping edges the current analyzer would not produce
 - Analysis (C#): a call `x.Method()` resolves through the declared type of `x` (field, property, parameter or local, including `var x = new T(...)`) when several methods share the name. On a 350-file C# project, low-confidence call edges dropped from 699 to 458 and high ones rose from 151 to 239, with every call site kept; impact on a manager class with `min_confidence: "low"` went from 100 nodes and ~60 routes to 25 nodes and the 5 real routes
 - `impact` (CLI and MCP) skips `low` by-name edges unless `--min-confidence`/`min_confidence` is given; on a real project, impact on a manager class went from 100 nodes and ~60 routes, most of them false, to the 24 nodes and 5 routes it really reaches

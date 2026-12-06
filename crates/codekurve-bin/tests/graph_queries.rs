@@ -390,7 +390,7 @@ fn csharp_calls_resolve_through_the_receiver_type() {
     std::fs::write(root.join("B.cs"), "class B { public void Run() {} }\n").unwrap();
     std::fs::write(
         root.join("C.cs"),
-        "class C {\n  B field;\n  void ViaField() { field.Run(); }\n  void ViaThis() { this.field.Run(); }\n  void ViaLocal() { A a = new A(); a.Run(); }\n  void ViaVar() { var a = new A(); a.Run(); }\n  void ViaParam(B b) { b.Run(); }\n}\n",
+        "class C {\n  public void Run() {}\n  void Own() { Run(); }\n  B field;\n  void ViaField() { field.Run(); }\n  void ViaThis() { this.field.Run(); }\n  void ViaLocal() { A a = new A(); a.Run(); }\n  void ViaVar() { var a = new A(); a.Run(); }\n  void ViaParam(B b) { b.Run(); }\n}\n",
     )
     .unwrap();
     ck().arg("init").arg(root).assert().success();
@@ -421,4 +421,8 @@ fn csharp_calls_resolve_through_the_receiver_type() {
         "{b}"
     );
     assert!(!b.contains("C.ViaLocal") && !b.contains("low"), "{b}");
+    // C's own `Run` is called only by the unqualified call in C.
+    let own = callers("C.cs::C.Run");
+    assert!(own.contains("C.Own"), "{own}");
+    assert!(!own.contains("C.Via"), "{own}");
 }

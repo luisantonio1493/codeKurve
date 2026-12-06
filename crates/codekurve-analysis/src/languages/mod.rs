@@ -175,9 +175,13 @@ pub(crate) fn resolve_pending(
                 kind_matches(analyzer, rel.kind, s.kind)
             })
             .collect();
-        let matches = narrow_to_receiver(matches, rel.receiver_type.as_deref(), |s| {
-            s.qualified_name.as_str()
-        });
+        // A same-file candidate on another type than a known receiver is not
+        // this call's target: `systemConfig.Get()` inside a class that has
+        // its own `Get` goes to project resolution instead.
+        let matches = match rel.receiver_type.as_deref() {
+            Some(receiver) => on_type(matches, receiver, |s| s.qualified_name.as_str()),
+            None => matches,
+        };
         match matches.as_slice() {
             [] => out.push(ExtractedRelationship {
                 receiver_type: rel.receiver_type,
@@ -229,16 +233,24 @@ pub(crate) fn narrow_to_receiver<'a, T>(
     let Some(receiver) = receiver_type else {
         return candidates;
     };
-    let on_receiver: Vec<&'a T> = candidates
-        .iter()
-        .copied()
-        .filter(|c| declared_on(qualified_name(c), receiver))
-        .collect();
+    let on_receiver = on_type(candidates.clone(), receiver, &qualified_name);
     if on_receiver.is_empty() {
         candidates
     } else {
         on_receiver
     }
+}
+
+/// The candidates declared on a type named `type_name`.
+fn on_type<'a, T>(
+    candidates: Vec<&'a T>,
+    type_name: &str,
+    qualified_name: impl Fn(&T) -> &str,
+) -> Vec<&'a T> {
+    candidates
+        .into_iter()
+        .filter(|c| declared_on(qualified_name(c), type_name))
+        .collect()
 }
 
 /// True when `qualified_name` (`path::Ns.Type.member`) is a member of a type

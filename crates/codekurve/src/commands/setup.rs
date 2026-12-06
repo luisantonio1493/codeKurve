@@ -65,7 +65,8 @@ pub(crate) const ANALYZER_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// one package version, so existing indexes are rebuilt once instead of
 /// keeping edges the current analyzer would not produce.
 /// 1: C# calls resolve through the receiver's declared type.
-const ANALYSIS_REVISION: u32 = 1;
+/// 2: a known receiver type overrides a same-file match on another type.
+const ANALYSIS_REVISION: u32 = 2;
 
 /// Everything outside the source files that changes what analysis produces:
 /// the binary version and [`ANALYSIS_REVISION`], the config that decides what is indexed, and the
