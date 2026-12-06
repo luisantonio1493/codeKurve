@@ -40,7 +40,7 @@ pub use model::{
 };
 pub use project::{analyzer_version, find_project, set_analyzer_version, upsert_project};
 pub(crate) use relationships::confidence_rank;
-pub use relationships::{callees, callers, implementations, references, routes};
+pub use relationships::{callees, callers, implementations, references, routes, routes_by_handler};
 pub use resolution::{resolution_snapshot, BaselineSymbolRow, ResolutionSnapshot};
 pub use search::search;
 pub use sql::now_ts;

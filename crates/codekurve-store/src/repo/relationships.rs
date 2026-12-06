@@ -1,12 +1,14 @@
 //! Relationship queries: who references, calls, implements or routes to a
 //! symbol, with pagination and a minimum-confidence filter applied in SQL.
 
+use std::collections::HashMap;
+
 use codekurve_core::{Confidence, RelationshipKind};
 use rusqlite::types::Value;
 use rusqlite::{Connection, Row};
 
 use super::model::{PageRequest, Paged, StoredRelationship};
-use super::sql::{escape_like, fetch_page, placeholders};
+use super::sql::{escape_like, fetch_page, placeholders, ID_CHUNK};
 use crate::error::Result;
 
 /// Columns every relationship listing returns, in the order [`map_relationship`]
@@ -133,6 +135,41 @@ pub fn routes(
         .take(page.limit.unwrap_or(usize::MAX))
         .collect();
     Ok(Paged { rows, total })
+}
+
+/// The routes each of `symbol_ids` handles (`"POST api/Register"`), keyed by
+/// handler id, each list sorted. Handlers with no route are absent.
+pub fn routes_by_handler(
+    conn: &Connection,
+    project_id: &str,
+    symbol_ids: &[&str],
+) -> Result<HashMap<String, Vec<String>>> {
+    let mut unique: Vec<&str> = symbol_ids.to_vec();
+    unique.sort_unstable();
+    unique.dedup();
+    let mut found: HashMap<String, Vec<String>> = HashMap::new();
+    for chunk in unique.chunks(ID_CHUNK) {
+        let sql = format!(
+            "SELECT source_symbol_id, target_external FROM relationships
+             WHERE project_id = ? AND kind = 'handlesroute'
+               AND target_external IS NOT NULL AND source_symbol_id IN ({})
+             ORDER BY source_symbol_id, target_external",
+            placeholders(chunk.len())
+        );
+        let mut stmt = conn.prepare_cached(&sql)?;
+        let binds = std::iter::once(project_id).chain(chunk.iter().copied());
+        let rows = stmt.query_map(rusqlite::params_from_iter(binds), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        for row in rows {
+            let (handler, route) = row?;
+            let routes = found.entry(handler).or_default();
+            if routes.last() != Some(&route) {
+                routes.push(route);
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// How well `route` (`"POST api/Register"`) matches `query` (lowercase, no

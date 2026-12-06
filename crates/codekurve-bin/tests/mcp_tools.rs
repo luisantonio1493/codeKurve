@@ -165,6 +165,25 @@ fn envelope_of(call_result: &serde_json::Value) -> serde_json::Value {
 fn untable(value: serde_json::Value) -> serde_json::Value {
     use serde_json::Value;
     match value {
+        // A table lifted into its parent (`{"anchor", "cols", "rows"}`) comes
+        // back as `{"anchor", "rows": [...]}`.
+        Value::Object(mut map)
+            if map.contains_key("cols")
+                && map
+                    .keys()
+                    .any(|k| !["cols", "rows", "common"].contains(&k.as_str())) =>
+        {
+            let mut table = serde_json::Map::new();
+            for key in ["cols", "rows", "common"] {
+                if let Some(v) = map.remove(key) {
+                    table.insert(key.to_string(), v);
+                }
+            }
+            let mut parent: serde_json::Map<String, Value> =
+                map.into_iter().map(|(k, v)| (k, untable(v))).collect();
+            parent.insert("rows".into(), untable(Value::Object(table)));
+            Value::Object(parent)
+        }
         Value::Object(map) if map.contains_key("cols") && map.contains_key("rows") => {
             let cols: Vec<String> = map["cols"]
                 .as_array()
@@ -616,6 +635,19 @@ fn all_read_tools_return_the_28_3_envelope() {
     );
     assert_eq!(past_end["truncated"], false, "{past_end}");
     assert!(past_end.get("next_offset").is_none(), "{past_end}");
+
+    // A reached route handler names the route it serves.
+    let handler = envelope_of(&session.call(
+        "codekurve_analyze_impact",
+        serde_json::json!({"symbol_name": "Submit"}),
+    ));
+    let routes = &handler["result"]["reached"][0]["routes"];
+    assert!(
+        routes.as_array().is_some_and(|r| r
+            .iter()
+            .any(|r| r.as_str().is_some_and(|r| r.contains("Submit")))),
+        "{handler}"
+    );
 
     session.finish();
 }

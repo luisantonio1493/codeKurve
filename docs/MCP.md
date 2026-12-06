@@ -51,13 +51,17 @@ response instead of once per row. A field with the same value in every row
 moves to `"common"` and is not repeated in the cells, but only when the
 response holds the whole result: every page of a paged result has the same
 columns. A `null` cell means the field is absent from that row. A one-row
-list stays a plain object list.
+list stays a plain object list. A table under `rows` sits directly in its
+parent: relationship tools return `result.anchor` beside `result.cols` and
+`result.rows`.
 
 `trace_path` returns `result.path` (only the nodes on the found path, start
 first), `result.path_found` and `result.reached_count` (how many nodes the
 search visited) — never the whole visited frontier. `analyze_impact` rows
 carry `qualified_name`, so a node can be read without a follow-up
-`get_symbol`. `analyze_impact` follows dependency edges only (calls,
+`get_symbol`, and a node that handles HTTP routes lists them in `routes`
+(`["POST api/Register"]`), so the affected endpoints need no second query.
+`analyze_impact` follows dependency edges only (calls,
 references, types, inheritance, DI, routes, imports), not the structural
 `contains`/`defines`/`exports`: a method's class does not change when the
 method body does. It pages its reached rows in BFS order (nearest first)
@@ -85,9 +89,10 @@ missing name (`target_text`, `reason`, `references`, `files`), most
 referenced first, so framework and library names (`List`, `Where`) read as a
 few rows and real misses are visible; filter by `target_text` to see the
 references. Filtered, it groups references that agree on every stored field
-into one row with an `occurrences` count (present when above 1); `total`
+into one row with an `occurrences` count (always present); `total`
 counts the groups. `find_routes` with a `query` ranks exact path and path
-segment matches first. An ambiguous `symbol_name` error lists each
+segment matches first. A bare `symbol_name` shared by a type and only its
+own constructors resolves to the type. An ambiguous `symbol_name` error lists each
 candidate's id, so the retry needs no extra search. Tool input schemas are
 sent without `$schema`, `format` hints or `null` type alternatives.
 

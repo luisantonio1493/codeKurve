@@ -304,3 +304,26 @@ fn impact_of_a_method_does_not_climb_to_its_class() {
         .stdout(predicate::str::contains("Holder.Go"))
         .stdout(predicate::str::contains("Holder.svc").not());
 }
+
+/// A bare name shared by a type and only its own constructors means the type.
+#[test]
+fn type_name_wins_over_its_own_constructors() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    std::fs::write(
+        root.join("Widget.cs"),
+        "class Widget { public Widget() {} public Widget(int x) {} }\n\
+         class User { void Go() { var w = new Widget(); } }\n",
+    )
+    .unwrap();
+    ck().arg("init").arg(root).assert().success();
+    ck().arg("index").arg("--root").arg(root).assert().success();
+
+    ck().arg("references")
+        .arg("--symbol-name")
+        .arg("Widget")
+        .arg("--root")
+        .arg(root)
+        .assert()
+        .success();
+}

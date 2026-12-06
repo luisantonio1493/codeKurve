@@ -159,12 +159,37 @@ pub fn tabulate(value: serde_json::Value, hoist: bool) -> serde_json::Value {
         Value::Array(items) => {
             Value::Array(items.into_iter().map(|v| tabulate(v, hoist)).collect())
         }
-        Value::Object(map) => Value::Object(
-            map.into_iter()
+        Value::Object(map) => {
+            let mut object: Map<String, Value> = map
+                .into_iter()
                 .map(|(k, v)| (k, tabulate(v, hoist)))
-                .collect(),
-        ),
+                .collect();
+            flatten_rows_table(&mut object);
+            Value::Object(object)
+        }
         other => other,
+    }
+}
+
+/// `{"anchor": .., "rows": {"cols": .., "rows": ..}}` becomes
+/// `{"anchor": .., "cols": .., "rows": ..}`: a table under `rows` merges into
+/// its parent, so every tool's table sits at the same depth. Left nested when
+/// a table key would overwrite one of the parent's own fields.
+fn flatten_rows_table(object: &mut serde_json::Map<String, serde_json::Value>) {
+    let Some(serde_json::Value::Object(table)) = object.get("rows") else {
+        return;
+    };
+    if !table.contains_key("cols") {
+        return;
+    }
+    let collides = table
+        .keys()
+        .any(|key| key != "rows" && object.contains_key(key));
+    if collides {
+        return;
+    }
+    if let Some(serde_json::Value::Object(table)) = object.remove("rows") {
+        object.extend(table);
     }
 }
 
@@ -218,6 +243,15 @@ mod tests {
     fn tabulate_leaves_single_rows_and_scalars_alone() {
         let value = serde_json::json!({"one": [{"a": 1}], "n": 3, "tags": ["x", "y"]});
         assert_eq!(tabulate(value.clone(), true), value);
+    }
+
+    #[test]
+    fn tabulate_lifts_a_rows_table_into_its_parent() {
+        let value = serde_json::json!({"anchor": "x", "rows": [{"a": 1}, {"a": 2}]});
+        assert_eq!(
+            tabulate(value, false),
+            serde_json::json!({"anchor": "x", "cols": ["a"], "rows": [[1], [2]]})
+        );
     }
 
     #[test]
