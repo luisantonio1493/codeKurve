@@ -53,6 +53,20 @@ pub fn relationships(
     Ok(page_of(paged, window.offset))
 }
 
+/// The symbol a query's `symbol_id`/`symbol_name` names, as the relationship
+/// tools' `anchor` (`symbol_id`, `qualified_name`). Used when a result has no
+/// rows to take the anchor from, so the caller still sees what was resolved.
+pub fn subject_anchor(s: &Session, args: &QueryArgs) -> Result<serde_json::Value, CommandError> {
+    let (conn, project_id) = s.indexed()?;
+    let id = commands::resolve_symbol(conn, project_id, args.symbol_id, args.symbol_name)?;
+    let symbol = repo::find_symbol_by_id(conn, project_id, &id)
+        .map_err(|e| CommandError::from(e.to_string()))?;
+    Ok(serde_json::json!({
+        "symbol_id": id,
+        "qualified_name": symbol.map(|sym| sym.qualified_name),
+    }))
+}
+
 /// Extracted from `commands::trace`: bounded forward BFS from the
 /// resolved source symbol to `to`, also resolved through
 /// [`commands::resolve_symbol`] (an ambiguous target exits 6 exactly like an
@@ -78,11 +92,14 @@ pub fn trace(
 /// everything that potentially depends on the resolved symbol, never
 /// guaranteed, truncated rather than silently incomplete.
 /// Edge kinds whose source depends on its target, so a change to the target
-/// can reach the source. Structural edges (`defines`, `contains`, `exports`)
-/// are left out: a method's enclosing class or file does not change when the
-/// method body does, and following them fans out to every user of the class.
+/// can reach the source. Structural edges (`defines`, `exports`) are left
+/// out: a method's enclosing class or file does not change when the method
+/// body does, and following them fans out to every user of the class.
+/// `contains` is followed only downward from a start type to its members,
+/// the one place [`traverse::ImpactAdjacency`] yields it.
 const IMPACT_KINDS: &[RelationshipKind] = &[
     RelationshipKind::Imports,
+    RelationshipKind::Contains,
     RelationshipKind::References,
     RelationshipKind::Calls,
     RelationshipKind::Constructs,
@@ -100,13 +117,21 @@ const IMPACT_KINDS: &[RelationshipKind] = &[
     RelationshipKind::PersistsTo,
 ];
 
+/// Symbol kinds whose members carry the type's behaviour, so impact on the
+/// type also starts from them.
+const TYPE_KINDS: &[&str] = &["class", "interface", "struct", "enum"];
+
 pub fn impact(s: &Session, args: &QueryArgs) -> Result<traverse::BfsOutcome, CommandError> {
     let (conn, project_id) = s.indexed()?;
     let symbol_id = commands::resolve_symbol(conn, project_id, args.symbol_id, args.symbol_name)?;
     let min_confidence = commands::parse_confidence(args.min_confidence)?;
 
+    let start_is_type = repo::find_symbol_by_id(conn, project_id, &symbol_id)
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .is_some_and(|sym| TYPE_KINDS.contains(&sym.kind.as_str()));
     let adjacency =
-        traverse::LazyAdjacency::new(conn, true).map_err(|e| CommandError::from(e.to_string()))?;
+        traverse::ImpactAdjacency::new(conn, start_is_type.then_some(symbol_id.as_str()))
+            .map_err(|e| CommandError::from(e.to_string()))?;
     let caps = commands::bfs_caps(args.depth);
     traverse::bfs(
         adjacency,

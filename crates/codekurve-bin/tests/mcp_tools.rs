@@ -459,7 +459,11 @@ fn all_read_tools_return_the_28_3_envelope() {
     );
     let envelope = envelope_of(&result);
     assert_eq!(envelope["result"]["rows"].as_array().unwrap().len(), 0);
-    assert_eq!(envelope["result"]["anchor"], serde_json::Value::Null);
+    // The anchor still names the resolved symbol.
+    assert_eq!(
+        envelope["result"]["anchor"]["qualified_name"],
+        "src/a.ts::unused"
+    );
     assert_eq!(envelope["total"], 0);
     assert_eq!(envelope["truncated"], false);
 
