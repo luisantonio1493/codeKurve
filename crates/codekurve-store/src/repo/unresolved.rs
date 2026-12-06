@@ -77,6 +77,42 @@ pub fn unresolved(
     fetch_page(conn, &count_sql, &rows_sql, binds, page, map_unresolved)
 }
 
+/// One unresolved target name with how often, and from how many files, it
+/// was referenced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnresolvedTarget {
+    pub target_text: String,
+    pub reason: String,
+    pub references: u32,
+    pub files: u32,
+}
+
+/// Unresolved references grouped by `(target_text, reason)`, most referenced
+/// first: one row per missing name instead of one per reference, so a page
+/// shows the whole picture and [`unresolved`] drills into one target.
+pub fn unresolved_targets(
+    conn: &Connection,
+    project_id: &str,
+    page: PageRequest,
+) -> Result<Paged<UnresolvedTarget>> {
+    let group = "FROM unresolved_references u WHERE u.project_id = ?
+         GROUP BY u.target_text, u.reason";
+    let rows_sql = format!(
+        "SELECT u.target_text, u.reason, COUNT(*), COUNT(DISTINCT u.source_file_id) {group}
+         ORDER BY COUNT(*) DESC, u.target_text LIMIT ? OFFSET ?"
+    );
+    let count_sql = format!("SELECT COUNT(*) FROM (SELECT 1 {group})");
+    let binds = vec![Value::from(project_id.to_string())];
+    fetch_page(conn, &count_sql, &rows_sql, binds, page, |row| {
+        Ok(UnresolvedTarget {
+            target_text: row.get(0)?,
+            reason: row.get(1)?,
+            references: row.get::<_, i64>(2)? as u32,
+            files: row.get::<_, i64>(3)? as u32,
+        })
+    })
+}
+
 /// Reads one row shaped by the SELECT in [`unresolved`].
 fn map_unresolved(row: &Row) -> rusqlite::Result<StoredUnresolved> {
     Ok(StoredUnresolved {

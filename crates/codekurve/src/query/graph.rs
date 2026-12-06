@@ -1,6 +1,7 @@
 //! Relationship and trace queries: `references`, `callers`, `callees`,
 //! `implementations`, `unresolved`, `trace` and `impact`, plus the MCP row shapes.
 
+use codekurve_core::RelationshipKind;
 use codekurve_store::repo::{
     self, PageRequest, StoredRelationship, StoredSymbol, StoredUnresolved,
 };
@@ -76,6 +77,29 @@ pub fn trace(
 /// Extracted from `commands::impact`: bounded reverse BFS —
 /// everything that potentially depends on the resolved symbol, never
 /// guaranteed, truncated rather than silently incomplete.
+/// Edge kinds whose source depends on its target, so a change to the target
+/// can reach the source. Structural edges (`defines`, `contains`, `exports`)
+/// are left out: a method's enclosing class or file does not change when the
+/// method body does, and following them fans out to every user of the class.
+const IMPACT_KINDS: &[RelationshipKind] = &[
+    RelationshipKind::Imports,
+    RelationshipKind::References,
+    RelationshipKind::Calls,
+    RelationshipKind::Constructs,
+    RelationshipKind::Inherits,
+    RelationshipKind::Implements,
+    RelationshipKind::Overrides,
+    RelationshipKind::UsesType,
+    RelationshipKind::Reads,
+    RelationshipKind::Writes,
+    RelationshipKind::Decorates,
+    RelationshipKind::Injects,
+    RelationshipKind::RegisteredAs,
+    RelationshipKind::HandlesRoute,
+    RelationshipKind::Triggers,
+    RelationshipKind::PersistsTo,
+];
+
 pub fn impact(s: &Session, args: &QueryArgs) -> Result<traverse::BfsOutcome, CommandError> {
     let (conn, project_id) = s.indexed()?;
     let symbol_id = commands::resolve_symbol(conn, project_id, args.symbol_id, args.symbol_name)?;
@@ -84,8 +108,15 @@ pub fn impact(s: &Session, args: &QueryArgs) -> Result<traverse::BfsOutcome, Com
     let adjacency =
         traverse::LazyAdjacency::new(conn, true).map_err(|e| CommandError::from(e.to_string()))?;
     let caps = commands::bfs_caps(args.depth);
-    traverse::bfs(adjacency, &symbol_id, None, &caps, None, min_confidence)
-        .map_err(|e| CommandError::from(e.to_string()))
+    traverse::bfs(
+        adjacency,
+        &symbol_id,
+        None,
+        &caps,
+        Some(IMPACT_KINDS),
+        min_confidence,
+    )
+    .map_err(|e| CommandError::from(e.to_string()))
 }
 
 /// One row (path, line range, confidence, provenance) for a
@@ -289,6 +320,20 @@ pub fn unresolved(
     )
     .map_err(|e| CommandError::from(e.to_string()))?;
     Ok(page_of(paged, window.offset))
+}
+
+/// Unresolved references grouped by target name, most referenced first. The
+/// overview an agent reads before drilling into one target with
+/// [`unresolved`].
+pub fn unresolved_targets(
+    s: &Session,
+    limit: Option<usize>,
+    offset: usize,
+) -> Result<Page<repo::UnresolvedTarget>, CommandError> {
+    let (conn, project_id) = s.indexed()?;
+    let paged = repo::unresolved_targets(conn, project_id, PageRequest { limit, offset })
+        .map_err(|e| CommandError::from(e.to_string()))?;
+    Ok(page_of(paged, offset))
 }
 
 /// One row for a [`StoredUnresolved`] — shared by the CLI's `--json`

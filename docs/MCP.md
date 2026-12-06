@@ -36,7 +36,8 @@ Every response is one JSON envelope:
 | `schema_version` | `3` |
 | `project` | project name |
 | `result` | the tool's data |
-| `truncated` | `true` when more results exist than were returned |
+| `truncated` | paged lists: `true` when more rows exist than were returned. `trace_path`/`analyze_impact`: `true` only when a traversal cap stopped the search |
+| `next_offset` | present when another page exists: pass it as `offset` |
 | `truncated_reason` | present on `trace_path`/`analyze_impact` when truncated: `max_depth`, `max_nodes`, `max_edges` or `max_duration` |
 | `total` | paginated tools only: full count of matching or reached rows, not just this page |
 | `warnings` | present only when non-empty (e.g. a stale-index notice) |
@@ -47,17 +48,21 @@ Every response is one JSON envelope:
 **Lists are tables.** Any list of two or more rows is sent as
 `{"cols": [...], "rows": [[...], ...]}`, so field names appear once per
 response instead of once per row. A field with the same value in every row
-moves to `"common"` and is not repeated in the cells. A `null` cell means the
-field is absent from that row. A one-row list stays a plain object list.
+moves to `"common"` and is not repeated in the cells, but only when the
+response holds the whole result: every page of a paged result has the same
+columns. A `null` cell means the field is absent from that row. A one-row
+list stays a plain object list.
 
 `trace_path` returns `result.path` (only the nodes on the found path, start
 first), `result.path_found` and `result.reached_count` (how many nodes the
 search visited) — never the whole visited frontier. `analyze_impact` rows
 carry `qualified_name`, so a node can be read without a follow-up
-`get_symbol`. `analyze_impact` pages its reached rows in BFS order
-(nearest first) with `limit` (default and cap from `[queries]`) and
-`offset`. `total` is always the full reached count, and `truncated` is set
-when the page leaves reached rows out. `trace_path` has no paging:
+`get_symbol`. `analyze_impact` follows dependency edges only (calls,
+references, types, inheritance, DI, routes, imports), not the structural
+`contains`/`defines`/`exports`: a method's class does not change when the
+method body does. It pages its reached rows in BFS order (nearest first)
+with `limit` (default and cap from `[queries]`) and `offset`; `total` is the
+full reached count and `next_offset` points at the next page. `trace_path` has no paging:
 its answer is one path. `codekurve_search_symbols` sets `truncated` when
 more matches exist than `limit` (which is capped at `queries.max_limit`).
 `get_symbol` omits `source_truncated` unless the snippet was cut at
@@ -70,9 +75,19 @@ carry `path` or `name`. Symbol rows (`search_symbols`, `get_symbol`) are
 always tree-sitter provenance and high confidence, so they carry neither
 field; relationship, graph and unresolved rows keep `confidence`/`provenance`
 because those vary per edge. Route rows drop a `reason` that only restates
-`target_external`. `find_unresolved` groups references that agree on every
-stored field into one row with an `occurrences` count (present when above
-1); `total` counts the groups. An ambiguous `symbol_name` error lists each
+`target_external`, and fields fixed by the tool are not sent: `kind` on
+`find_callers`/`find_callees`/`find_routes` rows, and `target_text` on
+`find_unresolved` rows filtered by it (it is sent once as
+`result.target_text`). Unresolved rows also omit `confidence` (always
+`unresolved`) and `candidate_count` (already in an `ambiguous: N candidates`
+reason). `find_unresolved` with no filter returns `result.by_target`: one row per
+missing name (`target_text`, `reason`, `references`, `files`), most
+referenced first, so framework and library names (`List`, `Where`) read as a
+few rows and real misses are visible; filter by `target_text` to see the
+references. Filtered, it groups references that agree on every stored field
+into one row with an `occurrences` count (present when above 1); `total`
+counts the groups. `find_routes` with a `query` ranks exact path and path
+segment matches first. An ambiguous `symbol_name` error lists each
 candidate's id, so the retry needs no extra search. Tool input schemas are
 sent without `$schema`, `format` hints or `null` type alternatives.
 

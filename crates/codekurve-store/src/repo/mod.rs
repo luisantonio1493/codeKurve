@@ -52,5 +52,5 @@ pub use symbols::{
     find_by_name, find_candidates_by_name, find_symbol_by_id, find_symbols_by_ids,
     symbol_ids_by_qualified_names, symbol_ids_for_files,
 };
-pub use unresolved::{unresolved, StoredUnresolved};
+pub use unresolved::{unresolved, unresolved_targets, StoredUnresolved, UnresolvedTarget};
 pub use write::reindex;

@@ -482,34 +482,47 @@ fn all_read_tools_return_the_28_3_envelope() {
     assert_envelope_shape(&envelope);
     assert_eq!(envelope["result"]["rows"].as_array().unwrap().len(), 0);
 
-    // find_unresolved: the row `find_callers`/`find_references` can never
-    // return, because the analyzer refused to guess an edge for it — the
-    // envelope plus the recorded `reason`.
+    // find_unresolved with no filter: one overview row per missing name.
     let result = session.call("codekurve_find_unresolved", serde_json::json!({}));
     let envelope = envelope_of(&result);
     assert_envelope_shape(&envelope);
-    let rows = envelope["result"].as_array().unwrap();
+    let targets = envelope["result"]["by_target"].as_array().unwrap();
+    assert_eq!(envelope["total"], 1);
+    assert_eq!(targets[0]["target_text"], "missingThing");
+    assert_eq!(targets[0]["references"], 1);
+    assert_eq!(targets[0]["files"], 1);
+    assert!(targets[0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("no matching"));
+
+    // Filtered by target: the row `find_callers`/`find_references` can never
+    // return, because the analyzer refused to guess an edge for it — the
+    // envelope plus the recorded `reason`.
+    let result = session.call(
+        "codekurve_find_unresolved",
+        serde_json::json!({"target_text": "missingThing"}),
+    );
+    let envelope = envelope_of(&result);
+    assert_eq!(envelope["result"]["target_text"], "missingThing");
+    let rows = envelope["result"]["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(envelope["total"], 1);
-    assert_eq!(rows[0]["target_text"], "missingThing");
+    assert!(rows[0].get("target_text").is_none(), "{}", rows[0]);
     assert_eq!(rows[0]["source_qualified_name"], "src/b.ts::callGhost");
-    for field in ["kind", "reason", "confidence", "candidate_count"] {
+    for field in ["kind", "reason"] {
         assert!(
             rows[0].get(field).is_some(),
             "unresolved row missing {field:?}: {}",
             rows[0]
         );
     }
-    assert!(rows[0].get("path").is_none(), "{}", rows[0]);
+    for absent in ["path", "confidence", "candidate_count"] {
+        assert!(rows[0].get(absent).is_none(), "{}", rows[0]);
+    }
     assert!(rows[0]["reason"].as_str().unwrap().contains("no matching"));
 
-    // …and the exact-target filter, plus a miss returning an empty page
-    // rather than an error.
-    let result = session.call(
-        "codekurve_find_unresolved",
-        serde_json::json!({"target_text": "missingThing"}),
-    );
-    assert_eq!(envelope_of(&result)["result"].as_array().unwrap().len(), 1);
+    // A target miss returns an empty page rather than an error.
     let result = session.call(
         "codekurve_find_unresolved",
         serde_json::json!({"target_text": "missing"}),
@@ -561,8 +574,8 @@ fn all_read_tools_return_the_28_3_envelope() {
     assert!(!envelope["result"]["reached"].as_array().unwrap().is_empty());
 
     // analyze_impact pages its reached rows in BFS order with `limit`/`offset`.
-    // Without them the output is the full reached set, and `total` is that
-    // full count in every page.
+    // `total` is the full reached count in every page, `next_offset` marks a
+    // page with more after it, and `truncated` is left for traversal caps.
     let impact_all = envelope_of(&session.call(
         "codekurve_analyze_impact",
         serde_json::json!({"symbol_name": "src/a.ts::getEligibility"}),
@@ -583,7 +596,8 @@ fn all_read_tools_return_the_28_3_envelope() {
     );
     assert_eq!(first["result"]["reached"][0], all_rows[0], "{first}");
     assert_eq!(first["total"], all_rows.len(), "{first}");
-    assert_eq!(first["truncated"], true, "{first}");
+    assert_eq!(first["next_offset"], 1, "{first}");
+    assert_eq!(first["truncated"], false, "{first}");
 
     let second = envelope_of(&session.call(
         "codekurve_analyze_impact",
@@ -601,6 +615,7 @@ fn all_read_tools_return_the_28_3_envelope() {
         "{past_end}"
     );
     assert_eq!(past_end["truncated"], false, "{past_end}");
+    assert!(past_end.get("next_offset").is_none(), "{past_end}");
 
     session.finish();
 }
