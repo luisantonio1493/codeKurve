@@ -386,11 +386,15 @@ fn impact_skips_low_confidence_edges_by_default() {
 fn csharp_calls_resolve_through_the_receiver_type() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    std::fs::write(root.join("A.cs"), "class A { public void Run() {} }\n").unwrap();
+    std::fs::write(
+        root.join("A.cs"),
+        "class A { public void Run() {} public void Stop() {} }\n",
+    )
+    .unwrap();
     std::fs::write(root.join("B.cs"), "class B { public void Run() {} }\n").unwrap();
     std::fs::write(
         root.join("C.cs"),
-        "class C {\n  public void Run() {}\n  void Own() { Run(); }\n  B field;\n  void ViaField() { field.Run(); }\n  void ViaThis() { this.field.Run(); }\n  void ViaLocal() { A a = new A(); a.Run(); }\n  void ViaVar() { var a = new A(); a.Run(); }\n  void ViaParam(B b) { b.Run(); }\n}\n",
+        "class C {\n  public void Run() {}\n  void Own() { Run(); }\n  B field;\n  void ViaField() { field.Run(); }\n  void ViaThis() { this.field.Run(); }\n  void ViaLocal() { A a = new A(); a.Run(); }\n  void ViaVar() { var a = new A(); a.Run(); }\n  void ViaParam(B b) { b.Run(); }\n  void ViaParamStop(B b) { b.Stop(); }\n}\n",
     )
     .unwrap();
     ck().arg("init").arg(root).assert().success();
@@ -421,6 +425,13 @@ fn csharp_calls_resolve_through_the_receiver_type() {
         "{b}"
     );
     assert!(!b.contains("C.ViaLocal") && !b.contains("low"), "{b}");
+    // A receiver whose type declares no `Stop` still finds the only `Stop`,
+    // but as a low guess, not a resolved edge.
+    let stop = callers("A.cs::A.Stop");
+    assert!(
+        stop.contains("C.ViaParamStop") && stop.contains("low"),
+        "{stop}"
+    );
     // C's own `Run` is called only by the unqualified call in C.
     let own = callers("C.cs::C.Run");
     assert!(own.contains("C.Own"), "{own}");
