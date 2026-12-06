@@ -143,7 +143,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "codekurve"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "codekurve-analysis",
  "codekurve-core",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "codekurve-analysis"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "codekurve-core",
  "codekurve-store",
@@ -170,7 +170,7 @@ dependencies = [
 
 [[package]]
 name = "codekurve-bin"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "assert_cmd",
  "codekurve",
@@ -186,7 +186,7 @@ dependencies = [
 
 [[package]]
 name = "codekurve-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "codekurve-mcp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "codekurve",
  "codekurve-core",
@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "codekurve-store"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "blake3",
  "codekurve-core",
@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "codekurve-tui"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "codekurve",
  "codekurve-core",
