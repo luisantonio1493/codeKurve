@@ -25,7 +25,7 @@ not create edges to TypeScript or JavaScript symbols with the same name.
 | No NuGet / BCL resolution | Package and framework types are external or unresolved with a reason; `[HttpGet]`, `Task`, and `List<T>` do not resolve to definitions. |
 | Generics are structural only | Type parameters and constraints are recorded in the signature fingerprint; type arguments and constraints create no type edges. |
 | Extension methods | Only direct syntactic evidence is indexed; `obj.Extension()` does not resolve to the static extension method declaration. |
-| Overload resolution | Calls resolve by name; multiple candidates produce one Low-confidence edge per candidate. |
+| Overload resolution | Calls resolve by name. For `x.Method()`, when the type of `x` is declared in the file (a field, property, parameter, `T x = ...` or `var x = new T(...)`), only candidates declared on `T` are kept. Otherwise, or when `T` declares no such method (an inherited one, a type outside the project), multiple candidates produce one Low-confidence edge per candidate. Return types of other calls (`var x = Make()`) are not inferred. |
 | `using static` | The directive is recorded as an import, but members made visible by it are not resolved through it. |
 | `using alias = X.Y` | The directive is recorded as an import, but alias-qualified references remain unresolved with an explicit reason. |
 | `global using` | Treated as file-local; it is not applied project-wide. |

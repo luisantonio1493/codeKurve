@@ -151,6 +151,7 @@ pub(super) fn push_handles_route(
     target_text: String,
 ) {
     analysis.relationships.push(ExtractedRelationship {
+        receiver_type: None,
         source_local_key: source_local_key.to_string(),
         // a route template is never a project symbol — stored as
         // `target_external` directly, not `Unresolved` (which would send it
@@ -173,6 +174,7 @@ pub(super) fn push_triggers(
 ) {
     let first_arg = attr.args.first().cloned().unwrap_or_default();
     analysis.relationships.push(ExtractedRelationship {
+        receiver_type: None,
         source_local_key: source_local_key.to_string(),
         target: EdgeTarget::External(attr.name.clone()),
         kind: RelationshipKind::Triggers,

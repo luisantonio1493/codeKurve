@@ -76,6 +76,7 @@ pub(super) fn handle_member(node: Node, container_key: Option<&str>, ctx: &mut C
 /// `value` (expression-bodied `=> ...`); methods/constructors carry a single
 /// `body` (block or arrow expression).
 pub(super) fn collect_member_body(node: Node, scope: &str, ctx: &mut CsCtx) {
+    ctx.receiver_types = super::receivers::member_env(node, ctx.source);
     if let Some(body) = node.child_by_field_name("body") {
         walk_expressions(body, scope, ctx);
     }
@@ -90,6 +91,7 @@ pub(super) fn collect_member_body(node: Node, scope: &str, ctx: &mut CsCtx) {
             }
         }
     }
+    ctx.receiver_types.clear();
 }
 
 /// `field_declaration` has no `name` field of its own — one `Field` symbol per `variable_declarator` inside its

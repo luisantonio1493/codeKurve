@@ -16,7 +16,11 @@ pub(super) fn walk_expressions(node: Node, scope: &str, ctx: &mut CsCtx) {
     match node.kind() {
         "invocation_expression" => {
             if let Some(target_name) = cs_callee_name(node, ctx.source) {
+                let receiver_type = node.child_by_field_name("function").and_then(|f| {
+                    super::receivers::receiver_type(f, ctx.source, &ctx.receiver_types)
+                });
                 ctx.pending.push(PendingRel {
+                    receiver_type,
                     source_key: scope.to_string(),
                     kind: RelationshipKind::Calls,
                     target_name,
@@ -27,6 +31,7 @@ pub(super) fn walk_expressions(node: Node, scope: &str, ctx: &mut CsCtx) {
         "object_creation_expression" => {
             if let Some(target_name) = created_type_name(node, ctx.source) {
                 ctx.pending.push(PendingRel {
+                    receiver_type: None,
                     source_key: scope.to_string(),
                     kind: RelationshipKind::Constructs,
                     target_name,
@@ -56,6 +61,7 @@ pub(super) fn walk_expressions(node: Node, scope: &str, ctx: &mut CsCtx) {
                 .and_then(|n| cs_simple_type_name(n, ctx.source))
             {
                 ctx.pending.push(PendingRel {
+                    receiver_type: None,
                     source_key: scope.to_string(),
                     kind: RelationshipKind::Reads,
                     target_name,

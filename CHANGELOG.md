@@ -7,6 +7,7 @@ All notable changes to this project are documented here. Format follows
 
 ### Changed
 
+- Analysis (C#): a call `x.Method()` resolves through the declared type of `x` (field, property, parameter or local, including `var x = new T(...)`) when several methods share the name. On a 350-file C# project, low-confidence call edges dropped from 699 to 458 and high ones rose from 151 to 239, with every call site kept; impact on a manager class with `min_confidence: "low"` went from 100 nodes and ~60 routes to 25 nodes and the 5 real routes
 - `impact` (CLI and MCP) skips `low` by-name edges unless `--min-confidence`/`min_confidence` is given; on a real project, impact on a manager class went from 100 nodes and ~60 routes, most of them false, to the 24 nodes and 5 routes it really reaches
 - MCP: `analyze_impact` on a type also starts from its members, so callers that reach a class through a field (`_context.Save()`) and the routes they serve are found; before, impact on a class stopped at the fields that hold it. Relationship tools keep `anchor` on an empty result
 - MCP second review round: `analyze_impact` rows list the HTTP routes a reached handler serves (`routes`), so "what breaks" names the endpoints. Filtered `find_unresolved` rows always carry `occurrences`. A bare `symbol_name` shared by a type and only its own constructors resolves to the type instead of an ambiguity error. Relationship tools put their table directly under `result` (`anchor`, `cols`, `rows`) like the other tools

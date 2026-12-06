@@ -690,6 +690,7 @@ fn provenance_floor_never_upgrades_a_heuristic_framework_edge() {
         language: LanguageId::TypeScript,
         symbols: vec![],
         relationships: vec![ExtractedRelationship {
+            receiver_type: None,
             source_local_key: "widget".to_string(),
             target: EdgeTarget::Unresolved("Service".to_string()),
             kind: RelationshipKind::Injects,
@@ -748,6 +749,7 @@ fn provenance_floor_zero_candidates_becomes_unresolved_reference() {
         language: LanguageId::TypeScript,
         symbols: vec![],
         relationships: vec![ExtractedRelationship {
+            receiver_type: None,
             source_local_key: "widget".to_string(),
             target: EdgeTarget::Unresolved("NeverDefined".to_string()),
             kind: RelationshipKind::Injects,

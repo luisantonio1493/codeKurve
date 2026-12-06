@@ -78,6 +78,10 @@ pub struct ExtractedRelationship {
     pub provenance: Provenance,
     pub confidence: Confidence,
     pub reason: Option<String>,
+    /// For a call `x.Method()`, the declared type of `x` when the analyzer
+    /// knows it from the file. Resolution then prefers a candidate declared
+    /// on that type over every same-named method in the project.
+    pub receiver_type: Option<String>,
 }
 
 /// Where a relationship edge points, before/after resolution.
