@@ -1,5 +1,5 @@
-//! Typed error model for the domain core. See CODEKURVE_MASTER_PLAN.md §56
-//! ("use typed errors"). Intentionally minimal; grows with each vertical slice.
+//! Typed error model for the domain core. Intentionally minimal; grows with
+//! the operations that need new failure modes.
 
 use std::path::PathBuf;
 
