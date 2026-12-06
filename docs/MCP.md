@@ -66,9 +66,10 @@ references, types, inheritance, DI, routes, imports), not the structural
 `contains`/`defines`/`exports`: a method's class does not change when the
 method body does. Impact on a type (class, interface, struct, enum) also
 starts from its own members, since code mostly uses a type through them: a
-controller calling `_manager.Save()` is reached through `Save`. Low-confidence
-by-name calls can widen the result; `min_confidence: "high"` keeps only
-resolved edges. It pages its reached rows in BFS order (nearest first)
+controller calling `_manager.Save()` is reached through `Save`. Unless `min_confidence`
+is given, impact skips `low` edges (by-name guesses among several
+candidates), so one guess does not fan out to unrelated endpoints; pass
+`min_confidence: "low"` to follow them. It pages its reached rows in BFS order (nearest first)
 with `limit` (default and cap from `[queries]`) and `offset`; `total` is the
 full reached count and `next_offset` points at the next page. `trace_path` has no paging:
 its answer is one path. `codekurve_search_symbols` sets `truncated` when

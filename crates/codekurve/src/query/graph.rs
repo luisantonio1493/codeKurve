@@ -1,7 +1,7 @@
 //! Relationship and trace queries: `references`, `callers`, `callees`,
 //! `implementations`, `unresolved`, `trace` and `impact`, plus the MCP row shapes.
 
-use codekurve_core::RelationshipKind;
+use codekurve_core::{Confidence, RelationshipKind};
 use codekurve_store::repo::{
     self, PageRequest, StoredRelationship, StoredSymbol, StoredUnresolved,
 };
@@ -121,10 +121,17 @@ const IMPACT_KINDS: &[RelationshipKind] = &[
 /// type also starts from them.
 const TYPE_KINDS: &[&str] = &["class", "interface", "struct", "enum"];
 
+/// The confidence floor `impact` applies when the caller gives none.
+const IMPACT_DEFAULT_CONFIDENCE: Confidence = Confidence::Medium;
+
 pub fn impact(s: &Session, args: &QueryArgs) -> Result<traverse::BfsOutcome, CommandError> {
     let (conn, project_id) = s.indexed()?;
     let symbol_id = commands::resolve_symbol(conn, project_id, args.symbol_id, args.symbol_name)?;
-    let min_confidence = commands::parse_confidence(args.min_confidence)?;
+    // A `low` edge is a by-name guess among several candidates; followed by
+    // default, one guess fans out to every endpoint calling a same-named
+    // method elsewhere. Asking for `low` explicitly still follows them.
+    let min_confidence =
+        commands::parse_confidence(args.min_confidence)?.or(Some(IMPACT_DEFAULT_CONFIDENCE));
 
     let start_is_type = repo::find_symbol_by_id(conn, project_id, &symbol_id)
         .map_err(|e| CommandError::from(e.to_string()))?

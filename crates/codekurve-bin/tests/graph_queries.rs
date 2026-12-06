@@ -357,3 +357,25 @@ fn impact_of_a_type_reaches_callers_of_its_members() {
         .stdout(predicate::str::contains("Holder.Go"))
         .stdout(predicate::str::contains("Holder.svc"));
 }
+
+/// Impact skips `low` by-name guesses unless they are asked for.
+#[test]
+fn impact_skips_low_confidence_edges_by_default() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    seed_project(root);
+    let impact = |extra: &[&str]| {
+        ck().arg("impact")
+            .arg("--symbol-name")
+            .arg("src/a.ts::getEligibility")
+            .args(extra)
+            .arg("--root")
+            .arg(root)
+            .assert()
+            .success()
+    };
+    impact(&[])
+        .stdout(predicate::str::contains("callLocal"))
+        .stdout(predicate::str::contains("callAmbiguous").not());
+    impact(&["--min-confidence", "low"]).stdout(predicate::str::contains("callAmbiguous"));
+}
