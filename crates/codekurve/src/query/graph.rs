@@ -124,7 +124,13 @@ pub fn impact(s: &Session, args: &QueryArgs) -> Result<traverse::BfsOutcome, Com
 /// shape (MCP-only; the CLI's `trace_json`/`reached_json` stay unchanged).
 /// `sym` is the node's own symbol row, looked up for all nodes at once by
 /// [`reached_rows`] (`Reached` only carries the id).
-fn reached_row(r: &traverse::Reached, sym: Option<&StoredSymbol>) -> serde_json::Value {
+/// `routes` lists the HTTP routes the node handles, so an impact answer names
+/// the endpoints a change reaches without a second query.
+fn reached_row(
+    r: &traverse::Reached,
+    sym: Option<&StoredSymbol>,
+    routes: Option<&Vec<String>>,
+) -> serde_json::Value {
     prune_nulls(serde_json::json!({
         "symbol_id": r.symbol_id,
         "qualified_name": sym.map(|sym| sym.qualified_name.clone()),
@@ -135,6 +141,7 @@ fn reached_row(r: &traverse::Reached, sym: Option<&StoredSymbol>) -> serde_json:
         "provenance": r.via.as_ref().map(|e| e.provenance.clone()),
         "via_kind": r.via.as_ref().map(|e| e.kind.clone()),
         "predecessor": r.predecessor,
+        "routes": routes,
     }))
 }
 
@@ -148,9 +155,11 @@ fn reached_rows(
     let ids: Vec<&str> = nodes.iter().map(|r| r.symbol_id.as_str()).collect();
     let symbols = repo::find_symbols_by_ids(conn, project_id, &ids)
         .map_err(|e| CommandError::from(e.to_string()))?;
+    let routes = repo::routes_by_handler(conn, project_id, &ids)
+        .map_err(|e| CommandError::from(e.to_string()))?;
     Ok(nodes
         .iter()
-        .map(|r| reached_row(r, symbols.get(&r.symbol_id)))
+        .map(|r| reached_row(r, symbols.get(&r.symbol_id), routes.get(&r.symbol_id)))
         .collect())
 }
 
@@ -341,9 +350,9 @@ pub fn unresolved_targets(
 /// there is no pre-existing golden CLI shape to preserve, so one shape
 /// serves both). No `start_line`/`provenance`: `unresolved_references` stores
 /// neither (see [`StoredUnresolved`]); `path` locates the row instead.
-/// `occurrences` appears only when the row groups more than one reference.
+/// `occurrences` counts the references the row groups.
 pub fn unresolved_row(u: &StoredUnresolved) -> serde_json::Value {
-    let mut row = serde_json::json!({
+    serde_json::json!({
         "source_symbol_id": u.source_symbol_id,
         "source_qualified_name": u.source_qualified_name,
         "path": u.source_relative_path,
@@ -352,9 +361,6 @@ pub fn unresolved_row(u: &StoredUnresolved) -> serde_json::Value {
         "reason": u.reason,
         "confidence": u.confidence,
         "candidate_count": u.candidate_count,
-    });
-    if u.occurrences > 1 {
-        row["occurrences"] = serde_json::json!(u.occurrences);
-    }
-    row
+        "occurrences": u.occurrences,
+    })
 }

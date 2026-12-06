@@ -42,17 +42,35 @@ pub(crate) fn resolve_symbol(
                 message: format!("no symbol matching qualified name {name:?}"),
             });
     }
-    match candidates.len() {
-        0 => Err(CommandError {
+    match candidates.as_slice() {
+        [] => Err(CommandError {
             code: 1,
             message: format!("no symbol named {name:?}"),
         }),
-        1 => Ok(candidates[0].id.clone()),
-        _ => Err(CommandError {
+        [only] => Ok(only.id.clone()),
+        many => type_over_own_constructors(many).ok_or_else(|| CommandError {
             code: 6,
-            message: ambiguous_message(name, &candidates),
+            message: ambiguous_message(name, many),
         }),
     }
+}
+
+/// A type and its own constructors share a name (`RegisterManager`); the
+/// type is what a bare name means there, so it wins instead of an ambiguity
+/// error. Any other mix stays ambiguous.
+fn type_over_own_constructors(candidates: &[repo::SymbolCandidate]) -> Option<String> {
+    let (constructors, others): (Vec<_>, Vec<_>) =
+        candidates.iter().partition(|c| c.kind == "constructor");
+    let [owner] = others.as_slice() else {
+        return None;
+    };
+    let own = |c: &&repo::SymbolCandidate| {
+        c.qualified_name
+            .strip_prefix(owner.qualified_name.as_str())
+            .and_then(|rest| rest.strip_prefix('.'))
+            .is_some_and(|tail| !tail.contains('.'))
+    };
+    constructors.iter().all(own).then(|| owner.id.clone())
 }
 
 /// The bare identifier tail of a qualified name (`path::Class.method` ->
