@@ -9,7 +9,8 @@ use super::edges::{bind_each, global, push_edge, unresolved_ref};
 use super::table::ProjectSymbol;
 use crate::ir::ExtractedRelationship;
 use crate::languages::{
-    analyzer_for, kind_matches, match_receiver, same_resolution_domain, ReceiverMatch,
+    analyzer_for, kind_matches, match_receiver, member_namespace, same_resolution_domain,
+    ReceiverMatch,
 };
 
 /// A by-name hit with more candidates than this is noise, not information. On
@@ -26,10 +27,11 @@ pub(super) fn resolve_by_name(
     out: &mut Output<'_>,
 ) {
     let candidates = same_domain_candidates(scope, rel.kind, text);
-    let (matches, guessed) = match match_receiver(candidates, rel.receiver_type.as_deref(), |c| {
+    let (matches, guessed) = match match_receiver(candidates, rel.receiver.as_ref(), |c| {
         c.qualified_name.as_str()
     }) {
-        ReceiverMatch::Unknown(all) | ReceiverMatch::OnReceiver(all) => (all, false),
+        ReceiverMatch::Unknown(all) => (all, false),
+        ReceiverMatch::OnReceiver(on_type) => (in_scope(scope, on_type), false),
         ReceiverMatch::Elsewhere(all) => (all, true),
     };
     match matches.as_slice() {
@@ -44,9 +46,9 @@ pub(super) fn resolve_by_name(
         // elsewhere is a guess even when it is the only candidate.
         many if guessed => {
             let reason = rel
-                .receiver_type
-                .as_deref()
-                .map(|t| format!("receiver type {t} declares no {text}"));
+                .receiver
+                .as_ref()
+                .map(|r| format!("receiver type {} declares no {text}", r.type_name()));
             for candidate in many {
                 push_edge(
                     out,
@@ -71,6 +73,28 @@ pub(super) fn resolve_by_name(
                 confidence,
             );
         }),
+    }
+}
+
+/// Of several same-named types' members, those whose namespace the file can
+/// see: its `using` directives, or its own namespace and the ones enclosing
+/// it. All of them when none, or only one, is in scope.
+fn in_scope<'a>(scope: Scope<'_>, candidates: Vec<&'a ProjectSymbol>) -> Vec<&'a ProjectSymbol> {
+    if candidates.len() < 2 {
+        return candidates;
+    }
+    let visible: Vec<&'a ProjectSymbol> = candidates
+        .iter()
+        .copied()
+        .filter(|c| {
+            let namespace = member_namespace(&c.qualified_name);
+            scope.namespaces.iter().any(|n| n == namespace)
+        })
+        .collect();
+    if visible.is_empty() {
+        candidates
+    } else {
+        visible
     }
 }
 

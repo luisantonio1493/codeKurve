@@ -94,7 +94,7 @@ pub(super) fn push_contains(
     span: SourceSpan,
 ) {
     out.push(ExtractedRelationship {
-        receiver_type: None,
+        receiver: None,
         source_local_key: container_key.to_string(),
         target: EdgeTarget::Local(target_key.to_string()),
         kind: RelationshipKind::Contains,

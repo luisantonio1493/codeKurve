@@ -18,7 +18,7 @@ pub(super) fn push_edge(
     confidence: Confidence,
 ) {
     out.edges.push(ExtractedRelationship {
-        receiver_type: None,
+        receiver: None,
         source_local_key: rel.source_local_key.clone(),
         target,
         kind,
