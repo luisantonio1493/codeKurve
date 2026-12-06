@@ -32,10 +32,10 @@ pub(super) fn relationships(
     let page = query::relationships(session, kind, &args).map_err(internal)?;
     let warnings = session.warnings();
     let anchor_is_target = query::relationship_anchor_is_target(kind);
-    let anchor = page
-        .rows
-        .first()
-        .map(|r| query::relationship_anchor(r, anchor_is_target));
+    let anchor = match page.rows.first() {
+        Some(row) => query::relationship_anchor(row, anchor_is_target),
+        None => query::subject_anchor(session, &args).map_err(internal)?,
+    };
     // Callers and callees are `calls` edges by definition; repeating the kind
     // on every row says nothing.
     let constant_kind: &[&str] = match kind {

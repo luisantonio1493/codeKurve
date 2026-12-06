@@ -64,7 +64,11 @@ carry `qualified_name`, so a node can be read without a follow-up
 `analyze_impact` follows dependency edges only (calls,
 references, types, inheritance, DI, routes, imports), not the structural
 `contains`/`defines`/`exports`: a method's class does not change when the
-method body does. It pages its reached rows in BFS order (nearest first)
+method body does. Impact on a type (class, interface, struct, enum) also
+starts from its own members, since code mostly uses a type through them: a
+controller calling `_manager.Save()` is reached through `Save`. Low-confidence
+by-name calls can widen the result; `min_confidence: "high"` keeps only
+resolved edges. It pages its reached rows in BFS order (nearest first)
 with `limit` (default and cap from `[queries]`) and `offset`; `total` is the
 full reached count and `next_offset` points at the next page. `trace_path` has no paging:
 its answer is one path. `codekurve_search_symbols` sets `truncated` when
@@ -84,7 +88,8 @@ because those vary per edge. Route rows drop a `reason` that only restates
 `find_unresolved` rows filtered by it (it is sent once as
 `result.target_text`). Unresolved rows also omit `confidence` (always
 `unresolved`) and `candidate_count` (already in an `ambiguous: N candidates`
-reason). `find_unresolved` with no filter returns `result.by_target`: one row per
+reason). Relationship tools send `result.anchor` even when there are no
+rows, so the resolved symbol is always confirmed. `find_unresolved` with no filter returns `result.by_target`: one row per
 missing name (`target_text`, `reason`, `references`, `files`), most
 referenced first, so framework and library names (`List`, `Where`) read as a
 few rows and real misses are visible; filter by `target_text` to see the

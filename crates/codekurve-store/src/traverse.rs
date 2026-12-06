@@ -89,6 +89,57 @@ impl Neighbors for LazyAdjacency<'_> {
     }
 }
 
+/// The reverse walk `impact` takes. A type is mostly used through its members
+/// (`_service.Run()` is a call to `Run`, not an edge to the type), so when the
+/// walk starts at a type, its members are reached over the type's `contains`
+/// edges and their dependents follow. Incoming `contains` edges are dropped:
+/// a method's class does not depend on the method. Only the start type
+/// expands; a type reached later (a subclass) does not pull in its members.
+pub struct ImpactAdjacency<'conn> {
+    reverse: LazyAdjacency<'conn>,
+    start_type: Option<String>,
+    members: rusqlite::Statement<'conn>,
+}
+
+impl<'conn> ImpactAdjacency<'conn> {
+    /// `start_type` is the start symbol's id when it is a type.
+    pub fn new(conn: &'conn Connection, start_type: Option<&str>) -> Result<Self> {
+        Ok(Self {
+            reverse: LazyAdjacency::new(conn, true)?,
+            start_type: start_type.map(str::to_string),
+            members: conn.prepare(
+                "SELECT target_symbol_id, kind, confidence, provenance
+                 FROM relationships
+                 WHERE source_symbol_id = ?1 AND kind = 'contains'
+                   AND target_symbol_id IS NOT NULL
+                 ORDER BY rowid",
+            )?,
+        })
+    }
+}
+
+impl Neighbors for ImpactAdjacency<'_> {
+    fn neighbors(&mut self, node: &str) -> Result<Vec<Edge>> {
+        let contains = RelationshipKind::Contains.as_str();
+        let mut edges = self.reverse.neighbors(node)?;
+        edges.retain(|edge| edge.kind != contains);
+        if self.start_type.as_deref() == Some(node) {
+            let members = self.members.query_map(params![node], |row| {
+                Ok(Edge {
+                    neighbor_symbol_id: row.get(0)?,
+                    kind: row.get(1)?,
+                    confidence: row.get(2)?,
+                    provenance: row.get(3)?,
+                })
+            })?;
+            for member in members {
+                edges.push(member?);
+            }
+        }
+        Ok(edges)
+    }
+}
+
 /// Load every in-project relationship edge as an adjacency list. Edges with
 /// no `target_symbol_id` (external/unresolved targets) are dead ends — not
 /// traversable — and excluded. `reverse = false` keys by source (walk

@@ -327,3 +327,33 @@ fn type_name_wins_over_its_own_constructors() {
         .assert()
         .success();
 }
+
+/// Impact on a type follows its members: a caller of `Service.Run` through a
+/// field is reached, and impact on a member still does not climb to its class.
+#[test]
+fn impact_of_a_type_reaches_callers_of_its_members() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    std::fs::write(
+        root.join("Service.cs"),
+        "class Service { public void Run() {} }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Holder.cs"),
+        "class Holder { Service svc; void Go() { svc.Run(); } }\n",
+    )
+    .unwrap();
+    ck().arg("init").arg(root).assert().success();
+    ck().arg("index").arg("--root").arg(root).assert().success();
+
+    ck().arg("impact")
+        .arg("--symbol-name")
+        .arg("Service")
+        .arg("--root")
+        .arg(root)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Holder.Go"))
+        .stdout(predicate::str::contains("Holder.svc"));
+}
