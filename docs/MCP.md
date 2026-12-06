@@ -27,13 +27,13 @@ were previously only visible as `project_status`'s
 `relationships_unresolved` count. CLI equivalent: `codekurve unresolved
 [<target-text>]`.
 
-## Response contract (`schema_version` 2)
+## Response contract (`schema_version` 3)
 
 Every response is one JSON envelope:
 
 | field | meaning |
 | --- | --- |
-| `schema_version` | `2` |
+| `schema_version` | `3` |
 | `project` | project name |
 | `result` | the tool's data |
 | `truncated` | `true` when more results exist than were returned |
@@ -44,14 +44,20 @@ Every response is one JSON envelope:
 **Absent means none.** Fields whose value would be `null`, and an empty
 `warnings`, are omitted, not sent as `null`/`[]`.
 
+**Lists are tables.** Any list of two or more rows is sent as
+`{"cols": [...], "rows": [[...], ...]}`, so field names appear once per
+response instead of once per row. A field with the same value in every row
+moves to `"common"` and is not repeated in the cells. A `null` cell means the
+field is absent from that row. A one-row list stays a plain object list.
+
 `trace_path` returns `result.path` (only the nodes on the found path, start
 first), `result.path_found` and `result.reached_count` (how many nodes the
 search visited) — never the whole visited frontier. `analyze_impact` rows
 carry `qualified_name`, so a node can be read without a follow-up
-`get_symbol`. `analyze_impact` takes optional `limit` and `offset` over its
-reached rows (BFS order); without them every reached row is returned, as
-before. `total` is always the full reached count, and `truncated` is set when
-a `limit`/`offset` window leaves reached rows out. `trace_path` has no paging:
+`get_symbol`. `analyze_impact` pages its reached rows in BFS order
+(nearest first) with `limit` (default and cap from `[queries]`) and
+`offset`. `total` is always the full reached count, and `truncated` is set
+when the page leaves reached rows out. `trace_path` has no paging:
 its answer is one path. `codekurve_search_symbols` sets `truncated` when
 more matches exist than `limit` (which is capped at `queries.max_limit`).
 `get_symbol` omits `source_truncated` unless the snippet was cut at
@@ -63,7 +69,12 @@ file-level symbol), and its short name is the last segment, so rows do not
 carry `path` or `name`. Symbol rows (`search_symbols`, `get_symbol`) are
 always tree-sitter provenance and high confidence, so they carry neither
 field; relationship, graph and unresolved rows keep `confidence`/`provenance`
-because those vary per edge.
+because those vary per edge. Route rows drop a `reason` that only restates
+`target_external`. `find_unresolved` groups references that agree on every
+stored field into one row with an `occurrences` count (present when above
+1); `total` counts the groups. An ambiguous `symbol_name` error lists each
+candidate's id, so the retry needs no extra search. Tool input schemas are
+sent without `$schema`, `format` hints or `null` type alternatives.
 
 The CLI's `--json` output keeps `schema_version` 1 and is unchanged.
 

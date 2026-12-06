@@ -8,7 +8,7 @@ use rmcp::ErrorData as McpError;
 use serde_json::{json, Value};
 
 use super::inputs::{AnalyzeImpactInput, FindUnresolvedInput, RelationshipInput, TracePathInput};
-use super::response::{bounded_limit, envelope, internal, reply, without_path};
+use super::response::{bounded_limit, compact_row, envelope, internal, reply};
 
 /// Shared body of `find_references`, `find_callers`, `find_callees` and
 /// `find_implementations`. Each one differs only in its [`RelKind`].
@@ -69,7 +69,7 @@ pub(super) fn unresolved(
     let rows: Vec<Value> = page
         .rows
         .iter()
-        .map(|r| without_path(query::unresolved_row(r)))
+        .map(|r| compact_row(query::unresolved_row(r)))
         .collect();
     Ok(reply(envelope(
         session,
@@ -136,11 +136,10 @@ pub(super) fn impact(
     let rows = query::bfs_rows(session, &outcome).map_err(internal)?;
     let warnings = session.warnings();
     let total = rows.len();
-    // Without `limit`/`offset` the window is the whole reached set, so the
-    // output is unchanged. A window that leaves reached rows out is reported
-    // as truncated.
+    // Rows come nearest-first (BFS order), so the default page holds the
+    // closest dependents; `total` and `offset` reach the rest.
     let offset = input.offset.unwrap_or(0) as usize;
-    let limit = input.limit.map_or(usize::MAX, |limit| limit as usize);
+    let limit = bounded_limit(session, input.limit);
     let window_cut = offset.saturating_add(limit) < total;
     let rows: Vec<Value> = rows.into_iter().skip(offset).take(limit).collect();
     let truncated_reason = outcome

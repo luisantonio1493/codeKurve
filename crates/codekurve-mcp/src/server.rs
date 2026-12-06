@@ -129,6 +129,28 @@ fn panic_message(payload: Box<dyn Any + Send>) -> String {
     }
 }
 
+/// Strips what a client pays tokens for on every session but never needs from
+/// a generated input schema: the `$schema` URL, the `format` hints (`uint32`)
+/// and the `null` alternative on optional fields, which are already optional
+/// by being absent from `required`.
+fn slim_schema(schema: &mut serde_json::Map<String, serde_json::Value>) {
+    use serde_json::Value;
+    schema.remove("$schema");
+    schema.remove("format");
+    if let Some(Value::Array(types)) = schema.get_mut("type") {
+        types.retain(|t| t != "null");
+        if let [only] = types.as_slice() {
+            let only = only.clone();
+            schema.insert("type".into(), only);
+        }
+    }
+    for value in schema.values_mut() {
+        if let Value::Object(child) = value {
+            slim_schema(child);
+        }
+    }
+}
+
 #[tool_handler]
 impl ServerHandler for CodeKurve {
     /// Overrides `#[tool_handler]`'s generated `list_tools`: the full list
@@ -142,6 +164,11 @@ impl ServerHandler for CodeKurve {
         let mut tools = self.router.list_all();
         if !self.allow_reindex {
             tools.retain(|tool| tool.name != REINDEX_TOOL_NAME);
+        }
+        for tool in &mut tools {
+            let mut schema = (*tool.input_schema).clone();
+            slim_schema(&mut schema);
+            tool.input_schema = Arc::new(schema);
         }
         Ok(ListToolsResult::with_all_items(tools))
     }

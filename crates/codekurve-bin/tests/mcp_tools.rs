@@ -153,11 +153,53 @@ fn envelope_of(call_result: &serde_json::Value) -> serde_json::Value {
         .as_str()
         .unwrap_or_else(|| panic!("missing content[0].text: {call_result}"));
     let envelope: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(envelope["schema_version"], 3);
+    let envelope = untable(envelope);
     assert_no_nulls(&envelope, &envelope);
     envelope
 }
 
-/// Schema v2: absent means none — a `null` anywhere is wasted tokens.
+/// Expands every `{"cols", "rows", "common"?}` table back into the row
+/// objects it encodes (a `null` cell is an absent field), so assertions can
+/// read rows by field name.
+fn untable(value: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        Value::Object(map) if map.contains_key("cols") && map.contains_key("rows") => {
+            let cols: Vec<String> = map["cols"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c.as_str().unwrap().to_string())
+                .collect();
+            let common = map
+                .get("common")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+            let rows = map["rows"].as_array().unwrap();
+            Value::Array(
+                rows.iter()
+                    .map(|cells| {
+                        let mut row = common.as_object().unwrap().clone();
+                        for (col, cell) in cols.iter().zip(cells.as_array().unwrap()) {
+                            if !cell.is_null() {
+                                row.insert(col.clone(), untable(cell.clone()));
+                            }
+                        }
+                        Value::Object(row)
+                    })
+                    .collect(),
+            )
+        }
+        Value::Object(map) => {
+            Value::Object(map.into_iter().map(|(k, v)| (k, untable(v))).collect())
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(untable).collect()),
+        other => other,
+    }
+}
+
+/// Absent means none: a `null` field anywhere is wasted tokens.
 fn assert_no_nulls(value: &serde_json::Value, whole: &serde_json::Value) {
     match value {
         serde_json::Value::Null => panic!("null in response: {whole}"),
@@ -208,7 +250,7 @@ fn assert_warnings_only_when_present(envelope: &serde_json::Value) {
             "empty warnings must be omitted: {envelope}"
         );
     }
-    assert_eq!(envelope["schema_version"], 2);
+    assert_eq!(envelope["schema_version"], 3);
 }
 
 /// Golden coverage for all read tools, one fixture project,

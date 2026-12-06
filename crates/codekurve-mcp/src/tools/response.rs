@@ -43,7 +43,19 @@ pub(super) fn bounded_limit(session: &Session, requested: Option<u32>) -> usize 
         .min(queries.max_limit as usize)
 }
 
-/// A relationship-shaped row without its `null` fields and raw `path`.
-pub(super) fn without_path(row: Value) -> Value {
-    query::drop_keys(query::prune_nulls(row), &["path"])
+/// A relationship-shaped row without its `null` fields, its raw `path`
+/// (derivable from `qualified_name`) and a `reason` that only repeats the
+/// route already in `target_external`.
+pub(super) fn compact_row(row: Value) -> Value {
+    let row = query::drop_keys(query::prune_nulls(row), &["path"]);
+    let restates_route = matches!(
+        (row.get("reason"), row.get("target_external")),
+        (Some(Value::String(reason)), Some(Value::String(route)))
+            if reason.strip_prefix("route:") == Some(route.as_str())
+    );
+    if restates_route {
+        query::drop_keys(row, &["reason"])
+    } else {
+        row
+    }
 }
