@@ -164,7 +164,7 @@ fn main() -> ExitCode {
 }
 
 /// A CLI usage mistake (missing required positional) — same code-1 bucket as
-/// every other pre-PR5b error, not a graph-query-specific failure.
+/// every other usage error, not a graph-query-specific failure.
 fn usage_error(message: &str) -> CommandError {
     CommandError::from(message.to_string())
 }

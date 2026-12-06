@@ -1,5 +1,5 @@
-//! Task 7.1/7.2 end-to-end coverage: `codekurve status` and the stale-warning
-//! stderr line on a query command.
+//! End-to-end coverage for `codekurve status` and the stale-warning stderr
+//! line on a query command.
 
 use assert_cmd::Command;
 use codekurve_store::{db, repo};
@@ -11,7 +11,7 @@ fn ck() -> Command {
 
 const SOURCE: &str = "export function greet(): string { return 'hi'; }\n";
 
-/// Spec "Status after clean index": pending count 0, no stale warning.
+/// After a clean index: pending count 0, no stale warning.
 #[test]
 fn status_after_clean_index_reports_zero_pending_and_no_warning() {
     let tmp = tempfile::tempdir().unwrap();
@@ -41,7 +41,7 @@ fn status_after_clean_index_reports_zero_pending_and_no_warning() {
         .stderr(predicate::str::is_empty());
 }
 
-/// Spec "Status with pending changes" + "Stale Index Warning on Stderr":
+/// With pending changes, the stale warning appears on stderr:
 /// `status` reads `pending_files` from stored metadata without a filesystem
 /// walk, and a query command (`symbol`) prints exactly one stderr warning
 /// when it's nonzero, without touching stdout or the exit code. Writing

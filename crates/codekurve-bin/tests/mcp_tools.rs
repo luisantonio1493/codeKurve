@@ -1,6 +1,6 @@
 //! Spawned-process integration tests, in the same harness style as
 //! `handshake.rs`, for the eight read tools. One fixture project — see
-//! `seed_project` — gives every scenario a controlled shape: `getEligibility`
+//! `seed_project` — gives every test a controlled shape: `getEligibility`
 //! (called by both `callLocal`, same file, and `callAmbiguous`, cross-file)
 //! plus an unrelated `unused` symbol with zero callers, so `find_callers`
 //! covers both a populated and an empty/small result.

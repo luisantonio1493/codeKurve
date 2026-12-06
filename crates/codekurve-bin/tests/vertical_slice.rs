@@ -17,8 +17,8 @@ fn vertical_slice_init_index_search_symbol() {
     ck().arg("init").arg(root).assert().success();
 
     // First run: no prior index_state/content_hash, so every file reads as
-    // `Created` and the oversized-batch fallback (task 5.4) naturally takes
-    // the full-reindex path (task 5.5's bootstrap case).
+    // `Created` and the oversized-batch fallback naturally takes the
+    // full-reindex path (the bootstrap case).
     ck().arg("index")
         .arg("--root")
         .arg(root)
@@ -64,8 +64,7 @@ fn search_without_index_fails_clearly() {
         .stderr(predicate::str::contains("run `codekurve index`"));
 }
 
-/// Task 1.x (Phase 6, design "max_total_files enforcement point"):
-/// exceeding `index.max_total_files` hard-fails `codekurve index` before any
+/// Exceeding `index.max_total_files` hard-fails `codekurve index` before any
 /// index state is written — no partial/silently-truncated index.
 #[test]
 fn index_over_max_total_files_hard_fails_before_writing_index() {
