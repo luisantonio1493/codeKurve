@@ -352,7 +352,6 @@ mod tests {
     use crate::incremental::analyze::mtime_ns;
     use crate::incremental::test_support::*;
     use crate::incremental::{detect, READ_LOG};
-    use codekurve_analysis::resolve::TsconfigAliases;
     use codekurve_store::repo::upsert_project;
     use codekurve_store::{db, Connection};
     use std::fs as std_fs;
@@ -750,7 +749,7 @@ mod tests {
             return;
         }
         let options = discovery_opts();
-        let aliases = TsconfigAliases::new();
+        let aliases = codekurve_analysis::resolve::TsconfigAliases::new();
         let result = apply_via_full_reindex(&mut conn, &ctx(root, &project, &aliases, &options));
         allow(&root.join("b.ts"));
 
