@@ -18,6 +18,7 @@ pub(super) fn relationship_json(r: &repo::StoredRelationship) -> serde_json::Val
         "confidence": r.confidence,
         "start_line": r.start_line,
         "start_column": r.start_column,
+        "reason": r.reason,
     })
 }
 

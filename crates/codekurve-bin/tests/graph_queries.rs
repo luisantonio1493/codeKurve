@@ -437,3 +437,70 @@ fn csharp_calls_resolve_through_the_receiver_type() {
     assert!(own.contains("C.Own"), "{own}");
     assert!(!own.contains("C.Via"), "{own}");
 }
+
+/// A static call `Logger.Log()` binds to the `Logger` the file can see
+/// through `using` or its own namespace, not to every `Logger.Log`.
+#[test]
+fn csharp_static_calls_resolve_through_visible_namespaces() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    std::fs::write(
+        root.join("Lib.cs"),
+        "namespace App.Lib { public static class Logger { public static void Log() {} } }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Other.cs"),
+        "namespace App.Other { public static class Logger { public static void Log() {} } }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Run.cs"),
+        "namespace App.Other { class Helper { public void Run() {} } }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Api.cs"),
+        "using App.Lib;\nnamespace App.Api {\n  class Controller {\n    void ViaUsing() { Logger.Log(); }\n    void ViaInherited() { Service.Run(); }\n  }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Nested.cs"),
+        "namespace App.Other.Inner {\n  class Worker { void ViaNamespace() { Logger.Log(); } }\n}\n",
+    )
+    .unwrap();
+    ck().arg("init").arg(root).assert().success();
+    ck().arg("index").arg("--root").arg(root).assert().success();
+
+    let callers = |target: &str| {
+        let out = ck()
+            .arg("callers")
+            .arg("--symbol-name")
+            .arg(target)
+            .arg("--root")
+            .arg(root)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let lib = callers("Lib.cs::App.Lib.Logger.Log");
+    assert!(
+        lib.contains("Controller.ViaUsing") && lib.contains("high"),
+        "{lib}"
+    );
+    assert!(!lib.contains("Worker.ViaNamespace"), "{lib}");
+    let other = callers("Other.cs::App.Other.Logger.Log");
+    assert!(
+        other.contains("Worker.ViaNamespace") && other.contains("high"),
+        "{other}"
+    );
+    assert!(!other.contains("Controller.ViaUsing"), "{other}");
+    // `Service` names no type (an inherited member, say), so it does not
+    // narrow and does not lower: the sole `Run` keeps its by-name confidence.
+    let run = callers("Run.cs::App.Other.Helper.Run");
+    assert!(
+        run.contains("Controller.ViaInherited") && run.contains("high"),
+        "{run}"
+    );
+}

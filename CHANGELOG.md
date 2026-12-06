@@ -7,6 +7,7 @@ All notable changes to this project are documented here. Format follows
 
 ### Changed
 
+- Analysis (C#): static calls (`Logger.Log()`) narrow to the named type, and among same-named types to the ones whose namespace the file sees through `using` or its own namespace. On a 350-file C# project, 153 `Logger.Log` calls went from two low edges each to one high edge to the right `Logger`; low call edges dropped from 465 to 159. CLI `--json` relationship rows now include `reason`
 - Analysis (C#): when a call's receiver type is known but declares no method of that name (an external type like `RequestDelegate`, or an inherited method), by-name matches are kept as `low`/heuristic edges with the reason `receiver type T declares no M`, instead of `high` when they were the only candidate
 - Analysis (C#): a call whose receiver type is known no longer binds exactly to a same-file method of another type (`systemConfig.GetSytemConfiguration()` inside a class with its own `GetSytemConfiguration`); it resolves across the project on the receiver's type
 - Index: the analysis fingerprint includes an analysis revision, bumped when analyzer output changes within a package version, so existing indexes are rebuilt once on the next run instead of keeping edges the current analyzer would not produce

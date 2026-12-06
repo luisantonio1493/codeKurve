@@ -67,7 +67,8 @@ pub(crate) const ANALYZER_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 1: C# calls resolve through the receiver's declared type.
 /// 2: a known receiver type overrides a same-file match on another type.
 /// 3: a by-name match on another type than a known receiver is `low`.
-const ANALYSIS_REVISION: u32 = 3;
+/// 4: static receivers and namespaces in scope narrow C# calls.
+const ANALYSIS_REVISION: u32 = 4;
 
 /// Everything outside the source files that changes what analysis produces:
 /// the binary version and [`ANALYSIS_REVISION`], the config that decides what is indexed, and the

@@ -21,7 +21,9 @@ mod tests;
 
 use std::collections::HashSet;
 
-use crate::ir::FileAnalysis;
+use codekurve_core::{LanguageId, RelationshipKind, SymbolKind};
+
+use crate::ir::{EdgeTarget, FileAnalysis};
 
 pub use baseline::{BaselineSymbol, ProjectBaseline};
 pub use by_name::MAX_AMBIGUOUS_CANDIDATES;
@@ -64,6 +66,7 @@ pub fn resolve_with(
     let mut report = ResolutionReport::default();
 
     for file in files.iter_mut() {
+        let namespaces = visible_namespaces(file);
         let FileAnalysis {
             file: importer,
             language,
@@ -77,6 +80,7 @@ pub fn resolve_with(
             table: &table,
             known_files: &known_files,
             aliases,
+            namespaces: &namespaces,
         };
         let old_relationships = std::mem::take(relationships);
         let mut new_relationships = Vec::with_capacity(old_relationships.len());
@@ -91,4 +95,42 @@ pub fn resolve_with(
         *relationships = new_relationships;
     }
     report
+}
+
+/// The C# namespaces `file` can use unqualified: every `using` target, and
+/// each namespace it declares with the namespaces enclosing it (`A.B.C` sees
+/// `A.B` and `A`). Empty for other languages.
+fn visible_namespaces(file: &FileAnalysis) -> Vec<String> {
+    if file.language != LanguageId::CSharp {
+        return Vec::new();
+    }
+    let mut namespaces: Vec<String> = file
+        .relationships
+        .iter()
+        .filter(|rel| rel.kind == RelationshipKind::Imports)
+        .filter_map(|rel| match &rel.target {
+            EdgeTarget::Unresolved(text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    for symbol in &file.symbols {
+        if symbol.kind != SymbolKind::Namespace {
+            continue;
+        }
+        let mut name = symbol
+            .qualified_name
+            .rsplit("::")
+            .next()
+            .unwrap_or(&symbol.qualified_name);
+        loop {
+            namespaces.push(name.to_string());
+            match name.rsplit_once('.') {
+                Some((parent, _)) => name = parent,
+                None => break,
+            }
+        }
+    }
+    namespaces.sort_unstable();
+    namespaces.dedup();
+    namespaces
 }

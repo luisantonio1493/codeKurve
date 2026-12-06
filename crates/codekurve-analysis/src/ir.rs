@@ -78,10 +78,31 @@ pub struct ExtractedRelationship {
     pub provenance: Provenance,
     pub confidence: Confidence,
     pub reason: Option<String>,
-    /// For a call `x.Method()`, the declared type of `x` when the analyzer
-    /// knows it from the file. Resolution then prefers a candidate declared
-    /// on that type over every same-named method in the project.
-    pub receiver_type: Option<String>,
+    /// For a call `x.Method()`, what the file says about `x`. Resolution
+    /// prefers candidates declared on that type over every same-named method
+    /// in the project.
+    pub receiver: Option<Receiver>,
+}
+
+/// What a call's receiver says about the type its method is looked up on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Receiver {
+    /// `x` has this declared type in the file (a field, property, parameter
+    /// or local). A method found only on another type is a guess.
+    Declared(String),
+    /// `X` is a capitalized name the file does not declare: most likely a
+    /// type, for a static call (`Logger.Log()`), but possibly an inherited
+    /// member. It narrows candidates and never lowers a match.
+    Named(String),
+}
+
+impl Receiver {
+    /// The type name the receiver points at.
+    pub fn type_name(&self) -> &str {
+        match self {
+            Self::Declared(name) | Self::Named(name) => name,
+        }
+    }
 }
 
 /// Where a relationship edge points, before/after resolution.

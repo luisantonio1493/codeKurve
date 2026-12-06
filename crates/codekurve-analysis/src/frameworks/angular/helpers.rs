@@ -40,7 +40,7 @@ pub(super) fn push_heuristic_edge(
     reason: Option<String>,
 ) {
     analysis.relationships.push(ExtractedRelationship {
-        receiver_type: None,
+        receiver: None,
         source_local_key: source_key.to_string(),
         target: EdgeTarget::Unresolved(target_name.to_string()),
         kind,

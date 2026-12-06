@@ -66,7 +66,7 @@ use codekurve_core::{
 };
 
 use crate::extract::NO_SAME_FILE_MATCH_REASON;
-use crate::ir::{EdgeTarget, ExtractedRelationship, ExtractedSymbol, FileAnalysis};
+use crate::ir::{EdgeTarget, ExtractedRelationship, ExtractedSymbol, FileAnalysis, Receiver};
 
 /// What every language analyzer must provide to plug into `extract::analyze`
 /// dispatch and `resolve`'s kind-compatibility check. Three methods, fixed:
@@ -130,8 +130,8 @@ pub(crate) struct PendingRel {
     pub(crate) kind: RelationshipKind,
     pub(crate) target_name: String,
     pub(crate) span: SourceSpan,
-    /// See [`ExtractedRelationship::receiver_type`].
-    pub(crate) receiver_type: Option<String>,
+    /// See [`ExtractedRelationship::receiver`].
+    pub(crate) receiver: Option<Receiver>,
 }
 
 #[cfg(test)]
@@ -175,16 +175,25 @@ pub(crate) fn resolve_pending(
                 kind_matches(analyzer, rel.kind, s.kind)
             })
             .collect();
-        // A same-file candidate on another type than a known receiver is not
-        // this call's target: `systemConfig.Get()` inside a class that has
-        // its own `Get` goes to project resolution instead.
-        let matches = match rel.receiver_type.as_deref() {
-            Some(receiver) => on_type(matches, receiver, |s| s.qualified_name.as_str()),
+        // A same-file candidate on another type than a declared receiver is
+        // not this call's target: `systemConfig.Get()` inside a class that has
+        // its own `Get` goes to project resolution instead. A merely named
+        // receiver only narrows.
+        let matches = match &rel.receiver {
+            Some(Receiver::Declared(ty)) => on_type(matches, ty, |s| s.qualified_name.as_str()),
+            Some(Receiver::Named(ty)) => {
+                let on_named = on_type(matches.clone(), ty, |s| s.qualified_name.as_str());
+                if on_named.is_empty() {
+                    matches
+                } else {
+                    on_named
+                }
+            }
             None => matches,
         };
         match matches.as_slice() {
             [] => out.push(ExtractedRelationship {
-                receiver_type: rel.receiver_type,
+                receiver: rel.receiver,
                 source_local_key: rel.source_key,
                 target: EdgeTarget::Unresolved(rel.target_name),
                 kind: rel.kind,
@@ -194,7 +203,7 @@ pub(crate) fn resolve_pending(
                 reason: Some(NO_SAME_FILE_MATCH_REASON.to_string()),
             }),
             [only] => out.push(ExtractedRelationship {
-                receiver_type: None,
+                receiver: None,
                 source_local_key: rel.source_key,
                 target: EdgeTarget::Local(only.local_key.clone()),
                 kind: rel.kind,
@@ -206,7 +215,7 @@ pub(crate) fn resolve_pending(
             many => {
                 for candidate in many {
                     out.push(ExtractedRelationship {
-                        receiver_type: None,
+                        receiver: None,
                         source_local_key: rel.source_key.clone(),
                         target: EdgeTarget::Local(candidate.local_key.clone()),
                         kind: rel.kind,
@@ -227,28 +236,40 @@ pub(crate) enum ReceiverMatch<'a, T> {
     Unknown(Vec<&'a T>),
     /// The candidates declared on the receiver type.
     OnReceiver(Vec<&'a T>),
-    /// The receiver type is known but declares none of them (an inherited
-    /// method, a type outside the project): the by-name candidates, which
-    /// are guesses whatever their number.
+    /// The receiver type is declared but declares none of them (an
+    /// inherited method, a type outside the project): the by-name
+    /// candidates, which are guesses whatever their number.
     Elsewhere(Vec<&'a T>),
 }
 
-/// Splits `candidates` by `receiver_type`. A known receiver type picks
-/// `B.Run` out of every `Run` in the project.
+/// Splits `candidates` by `receiver`. A known receiver type picks `B.Run` out
+/// of every `Run` in the project. A named receiver that matches no candidate
+/// leaves them as if no receiver were known.
 pub(crate) fn match_receiver<'a, T>(
     candidates: Vec<&'a T>,
-    receiver_type: Option<&str>,
+    receiver: Option<&Receiver>,
     qualified_name: impl Fn(&T) -> &str,
 ) -> ReceiverMatch<'a, T> {
-    let Some(receiver) = receiver_type else {
+    let Some(receiver) = receiver else {
         return ReceiverMatch::Unknown(candidates);
     };
-    let on_receiver = on_type(candidates.clone(), receiver, &qualified_name);
-    if on_receiver.is_empty() {
-        ReceiverMatch::Elsewhere(candidates)
-    } else {
-        ReceiverMatch::OnReceiver(on_receiver)
+    let on_receiver = on_type(candidates.clone(), receiver.type_name(), &qualified_name);
+    match receiver {
+        _ if !on_receiver.is_empty() => ReceiverMatch::OnReceiver(on_receiver),
+        Receiver::Declared(_) => ReceiverMatch::Elsewhere(candidates),
+        Receiver::Named(_) => ReceiverMatch::Unknown(candidates),
     }
+}
+
+/// The namespace a type member's `qualified_name` (`path::Ns.Type.member`)
+/// sits in: `Ns`. Empty for a type in the global namespace.
+pub(crate) fn member_namespace(qualified_name: &str) -> &str {
+    let local = qualified_name.rsplit("::").next().unwrap_or(qualified_name);
+    let mut cut = local;
+    for _ in 0..2 {
+        cut = cut.rsplit_once('.').map_or("", |(head, _)| head);
+    }
+    cut
 }
 
 /// The candidates declared on a type named `type_name`.
@@ -284,7 +305,7 @@ pub(crate) fn push_unresolved_edge(
     reason: Option<String>,
 ) {
     out.push(ExtractedRelationship {
-        receiver_type: None,
+        receiver: None,
         source_local_key: source_key.to_string(),
         target: EdgeTarget::Unresolved(target_text.to_string()),
         kind,
@@ -427,7 +448,7 @@ mod tests {
 
     fn fixture_pending(source: &str, kind: RelationshipKind, target: &str) -> PendingRel {
         PendingRel {
-            receiver_type: None,
+            receiver: None,
             source_key: source.to_string(),
             kind,
             target_name: target.to_string(),

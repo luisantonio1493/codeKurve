@@ -22,6 +22,9 @@ pub(super) struct Scope<'a> {
     pub(super) table: &'a SymbolTable,
     pub(super) known_files: &'a HashSet<String>,
     pub(super) aliases: &'a TsconfigAliases,
+    /// C# namespaces the file can see without qualification: its `using`
+    /// directives and its own namespaces with their enclosing ones.
+    pub(super) namespaces: &'a [String],
 }
 
 /// Where one file's resolution writes: its rebuilt relationship list, its

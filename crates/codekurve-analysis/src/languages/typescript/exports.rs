@@ -111,7 +111,7 @@ pub(super) fn collect_exports(
                     Some(name.to_string()),
                 ),
                 None => pending.push(PendingRel {
-                    receiver_type: None,
+                    receiver: None,
                     source_key: source_key.clone(),
                     kind: RelationshipKind::Exports,
                     target_name: name.to_string(),
@@ -139,7 +139,7 @@ pub(super) fn collect_exports(
     if is_default_export(node, source) {
         match export_default_name(node, source) {
             Some(name) => pending.push(PendingRel {
-                receiver_type: None,
+                receiver: None,
                 source_key,
                 kind: RelationshipKind::Exports,
                 target_name: name,

@@ -8,6 +8,7 @@ use tree_sitter::Node;
 
 use super::expressions::created_type_name;
 use super::names::cs_simple_type_name;
+use crate::ir::Receiver;
 
 /// Variable name to declared type name, for one member body.
 pub(super) type TypeEnv = HashMap<String, String>;
@@ -48,25 +49,33 @@ pub(super) fn member_env(member: Node, source: &[u8]) -> TypeEnv {
     env
 }
 
-/// The receiver of a call's `function` node (`x.Run`, `this.x.Run`), looked
-/// up in `env`.
-pub(super) fn receiver_type(function: Node, source: &[u8], env: &TypeEnv) -> Option<String> {
+/// What the receiver of a call's `function` node (`x.Run`, `this.x.Run`,
+/// `Logger.Log`) says about its type: declared when `env` has the name, and
+/// named when it is a capitalized identifier the file does not declare.
+pub(super) fn call_receiver(function: Node, source: &[u8], env: &TypeEnv) -> Option<Receiver> {
     if function.kind() != "member_access_expression" {
         return None;
     }
     let receiver = function.child_by_field_name("expression")?;
-    let name = match receiver.kind() {
-        "identifier" => receiver,
+    let (name, bare) = match receiver.kind() {
+        "identifier" => (receiver, true),
         "member_access_expression"
             if receiver
                 .child_by_field_name("expression")
                 .is_some_and(|e| e.kind() == "this") =>
         {
-            receiver.child_by_field_name("name")?
+            (receiver.child_by_field_name("name")?, false)
         }
         _ => return None,
     };
-    env.get(name.utf8_text(source).ok()?).cloned()
+    let name = name.utf8_text(source).ok()?;
+    match env.get(name) {
+        Some(ty) => Some(Receiver::Declared(ty.clone())),
+        None if bare && name.starts_with(|c: char| c.is_ascii_uppercase()) => {
+            Some(Receiver::Named(name.to_string()))
+        }
+        None => None,
+    }
 }
 
 fn first_child_of_kind<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
