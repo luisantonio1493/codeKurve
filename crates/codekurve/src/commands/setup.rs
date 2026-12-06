@@ -61,15 +61,21 @@ pub(crate) fn setup_index(root: &Path) -> Result<IndexSetup, String> {
 /// [`analyzer_version_changed`]).
 pub(crate) const ANALYZER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Bumped whenever the analyzer's output changes for unchanged source within
+/// one package version, so existing indexes are rebuilt once instead of
+/// keeping edges the current analyzer would not produce.
+/// 1: C# calls resolve through the receiver's declared type.
+const ANALYSIS_REVISION: u32 = 1;
+
 /// Everything outside the source files that changes what analysis produces:
-/// the binary version, the config that decides what is indexed, and the
+/// the binary version and [`ANALYSIS_REVISION`], the config that decides what is indexed, and the
 /// resolved tsconfig aliases. Stamped on the project after a full (re)index
 /// and compared on every run, so changing any of them triggers one honest
 /// full reindex instead of leaving stale edges behind.
 pub(crate) fn analysis_fingerprint(config: &Config, aliases: &TsconfigAliases) -> String {
     let mut sorted: Vec<(&String, &String)> = aliases.iter().collect();
     sorted.sort();
-    let mut canonical = String::new();
+    let mut canonical = format!("revision:{ANALYSIS_REVISION}\n");
     for (pattern, replacement) in sorted {
         canonical.push_str(&format!("alias:{pattern}={replacement}\n"));
     }
